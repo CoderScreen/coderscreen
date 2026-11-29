@@ -4,6 +4,7 @@ import { useRoomContext } from '@/contexts/RoomContext';
 import type { Guest } from '@/lib/guest';
 import { useCurrentRoomId } from '@/lib/params';
 import { apiClient } from '@/query/client';
+import { parseApiError } from '@/query/error.query';
 
 // Types matching AI service
 export type User = Guest;
@@ -162,17 +163,48 @@ export function useAIChat() {
     async (message: string, user: User) => {
       const { userMessage, assistantMessage } = addMessages(message, user);
 
-      await apiClient.rooms[':roomId'].public.chat.$post({
-        param: {
-          roomId: currentRoomId,
-        },
-        json: {
-          userMessage,
-          assistantMessage,
-        },
-      });
+      let failure: string | null = null;
+      try {
+        const response = await apiClient.rooms[':roomId'].public.chat.$post({
+          param: {
+            roomId: currentRoomId,
+          },
+          json: {
+            userMessage,
+            assistantMessage,
+          },
+        });
+        if (!response.ok) {
+          failure = parseApiError(await response.json().catch(() => null)).message;
+        }
+      } catch (error) {
+        failure = parseApiError(error).message;
+      }
+
+      // The server replaces the placeholder itself, including on AI errors. If the
+      // request never got that far, nobody would, and everyone in the room would
+      // see "Thinking..." forever.
+      if (failure !== null) {
+        const messagesArray = provider.doc.getArray<ChatMessage>(KEYS.messagesKey);
+        const index = messagesArray.toArray().findIndex((m) => m.id === assistantMessage.id);
+        const current = index === -1 ? null : messagesArray.get(index);
+        if (current?.isStreaming) {
+          const reason = failure === 'Unknown error' ? 'Please try again.' : failure;
+          provider.doc.transact(() => {
+            messagesArray.delete(index, 1);
+            messagesArray.insert(index, [
+              {
+                ...current,
+                content: `Couldn't get a reply. ${reason}`,
+                isStreaming: false,
+                success: false,
+              },
+            ]);
+          });
+        }
+      }
     },
-    [addMessages, currentRoomId]
+    [addMessages, currentRoomId, provider.doc]
   );
 
   return {
