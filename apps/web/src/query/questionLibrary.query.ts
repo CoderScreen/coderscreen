@@ -113,7 +113,7 @@ export const useQuestionLibraryItem = (id: string) => {
       if (!response.ok) {
         throw new Error('Failed to fetch question');
       }
-      return (await response.json()) as QuestionLibraryWithTestCases;
+      return (await response.json()) as unknown as QuestionLibraryWithTestCases;
     },
     enabled: !!id,
     meta: {
