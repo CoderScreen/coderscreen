@@ -25,6 +25,8 @@ const formatDate = (iso: string): string => {
       year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
+      timeZone: 'UTC',
+      timeZoneName: 'short',
     });
   } catch {
     return iso;

@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { toast } from 'sonner';
 import { slugify } from '@/lib/slug';
 import { useSession } from '@/query/auth.query';
 import { apiClient, authClient } from '@/query/client';
@@ -30,10 +29,13 @@ export const useSwitchOrganization = () => {
 
   const mutation = useMutation({
     mutationFn: async (organizationId: string) => {
-      const data = await authClient.organization.setActive({
+      const result = await authClient.organization.setActive({
         organizationId,
       });
-      return data;
+      if (result.error) {
+        throw new Error(result.error.message || 'Failed to switch organization');
+      }
+      return result.data;
     },
     onSuccess: async () => {
       await authClient.getSession({ query: { disableCookieCache: true } });
@@ -71,15 +73,13 @@ export const useCreateOrganization = (options: { dontRedirect?: boolean } = {}) 
         },
         logo: params.logo,
       });
+      if (data.error) {
+        throw new Error(data.error.message || 'Failed to create organization');
+      }
 
       return data;
     },
-    onSuccess: async (response) => {
-      if (!response.data) {
-        toast.error('Failed to create organization');
-        return;
-      }
-
+    onSuccess: async () => {
       await authClient.getSession({
         query: {
           disableCookieCache: true,
