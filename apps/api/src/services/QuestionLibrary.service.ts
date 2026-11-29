@@ -108,6 +108,119 @@ export class QuestionLibraryService {
     });
   }
 
+  // === Templates ===
+  // Shared questions seeded with no organization. Anyone signed in can browse
+  // them; using one copies it into the org so edits never touch the shared row.
+
+  async listTemplates() {
+    const templates = await this.db
+      .select()
+      .from(questionLibraryTable)
+      .where(
+        and(eq(questionLibraryTable.isPublic, true), isNull(questionLibraryTable.organizationId))
+      )
+      .orderBy(asc(questionLibraryTable.createdAt));
+
+    if (templates.length === 0) return [];
+
+    const testCases = await this.db
+      .select()
+      .from(questionLibraryTestCaseTable)
+      .where(
+        inArray(
+          questionLibraryTestCaseTable.questionId,
+          templates.map((t) => t.id)
+        )
+      )
+      .orderBy(asc(questionLibraryTestCaseTable.position));
+
+    // Hidden cases stay hidden until the template is copied into the org.
+    return templates.map((t) => {
+      const own = testCases.filter((tc) => tc.questionId === t.id);
+      return {
+        id: t.id,
+        title: t.title,
+        description: t.description,
+        functionName: t.functionName,
+        parameters: t.parameters,
+        returnType: t.returnType,
+        timeLimitSeconds: t.timeLimitSeconds,
+        testCaseCount: own.length,
+        hiddenTestCaseCount: own.filter((tc) => tc.isHidden).length,
+        exampleTestCases: own
+          .filter((tc) => !tc.isHidden)
+          .map((tc) => ({ label: tc.label, args: tc.args, expectedReturn: tc.expectedReturn })),
+      };
+    });
+  }
+
+  /** Copies a template and its test cases into the caller's org. Pass `tx` to join a transaction. */
+  async copyTemplate(
+    templateId: Id<'questionLibrary'>,
+    tx: Pick<PostgresJsDatabase, 'select' | 'insert'> = this.db
+  ) {
+    const { user, orgId } = getSession(this.ctx);
+
+    const template = await tx
+      .select()
+      .from(questionLibraryTable)
+      .where(
+        and(
+          eq(questionLibraryTable.id, templateId),
+          eq(questionLibraryTable.isPublic, true),
+          isNull(questionLibraryTable.organizationId)
+        )
+      )
+      .then((r) => r[0] ?? null);
+    if (!template) {
+      throw new HTTPException(404, { message: 'Template not found' });
+    }
+
+    const now = new Date().toISOString();
+    const copy = await tx
+      .insert(questionLibraryTable)
+      .values({
+        id: generateId('questionLibrary'),
+        createdAt: now,
+        updatedAt: now,
+        organizationId: orgId,
+        createdByUserId: user.id,
+        title: template.title,
+        description: template.description,
+        functionName: template.functionName,
+        parameters: template.parameters,
+        returnType: template.returnType,
+        starterCode: template.starterCode,
+        timeLimitSeconds: template.timeLimitSeconds,
+      })
+      .returning()
+      .then((r) => r[0]);
+
+    const testCases = await tx
+      .select()
+      .from(questionLibraryTestCaseTable)
+      .where(eq(questionLibraryTestCaseTable.questionId, templateId))
+      .orderBy(asc(questionLibraryTestCaseTable.position));
+
+    if (testCases.length > 0) {
+      await tx.insert(questionLibraryTestCaseTable).values(
+        testCases.map((tc) => ({
+          id: generateId('questionLibraryTestCase'),
+          createdAt: now,
+          updatedAt: now,
+          questionId: copy.id,
+          label: tc.label,
+          args: tc.args,
+          expectedReturn: jsonbValue(tc.expectedReturn),
+          isHidden: tc.isHidden,
+          position: tc.position,
+        }))
+      );
+    }
+
+    return copy;
+  }
+
   async getQuestion(id: Id<'questionLibrary'>) {
     const { orgId } = getSession(this.ctx);
 
@@ -261,10 +374,13 @@ export class QuestionLibraryService {
     questionId: Id<'questionLibrary'>,
     values: CreateQuestionLibraryTestCaseSchema
   ) {
+    const { orgId } = getSession(this.ctx);
     const question = await this.db
       .select()
       .from(questionLibraryTable)
-      .where(eq(questionLibraryTable.id, questionId))
+      .where(
+        and(eq(questionLibraryTable.id, questionId), eq(questionLibraryTable.organizationId, orgId))
+      )
       .then((r) => (r.length > 0 ? r[0] : null));
     if (!question) throw new HTTPException(404, { message: 'Question not found' });
 
@@ -292,21 +408,11 @@ export class QuestionLibraryService {
     testCaseId: Id<'questionLibraryTestCase'>,
     values: UpdateQuestionLibraryTestCaseSchema
   ) {
+    const { testCase: tc, question } = await this.getOwnTestCase(testCaseId);
+
     // If args/expectedReturn are being changed, re-validate against the parent
     // signature so the change can't accidentally invalidate the test case.
     if (values.args !== undefined || values.expectedReturn !== undefined) {
-      const tc = await this.db
-        .select()
-        .from(questionLibraryTestCaseTable)
-        .where(eq(questionLibraryTestCaseTable.id, testCaseId))
-        .then((r) => (r.length > 0 ? r[0] : null));
-      if (!tc) throw new HTTPException(404, { message: 'Test case not found' });
-      const question = await this.db
-        .select()
-        .from(questionLibraryTable)
-        .where(eq(questionLibraryTable.id, tc.questionId as Id<'questionLibrary'>))
-        .then((r) => (r.length > 0 ? r[0] : null));
-      if (!question) throw new HTTPException(404, { message: 'Question not found' });
       validateTestCaseShape(
         { parameters: question.parameters, returnType: question.returnType },
         values.args ?? tc.args,
@@ -327,10 +433,32 @@ export class QuestionLibraryService {
   }
 
   async deleteTestCase(testCaseId: Id<'questionLibraryTestCase'>) {
+    await this.getOwnTestCase(testCaseId);
     return this.db
       .delete(questionLibraryTestCaseTable)
       .where(eq(questionLibraryTestCaseTable.id, testCaseId))
       .returning()
       .then((r) => r[0]);
+  }
+
+  /** A test case whose question belongs to the caller's org, or 404. Templates belong to no org, so they're never editable. */
+  async getOwnTestCase(testCaseId: Id<'questionLibraryTestCase'>) {
+    const { orgId } = getSession(this.ctx);
+    const row = await this.db
+      .select({ testCase: questionLibraryTestCaseTable, question: questionLibraryTable })
+      .from(questionLibraryTestCaseTable)
+      .innerJoin(
+        questionLibraryTable,
+        eq(questionLibraryTestCaseTable.questionId, questionLibraryTable.id)
+      )
+      .where(
+        and(
+          eq(questionLibraryTestCaseTable.id, testCaseId),
+          eq(questionLibraryTable.organizationId, orgId)
+        )
+      )
+      .then((r) => r[0] ?? null);
+    if (!row) throw new HTTPException(404, { message: 'Test case not found' });
+    return row;
   }
 }

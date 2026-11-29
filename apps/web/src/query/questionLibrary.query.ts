@@ -40,6 +40,69 @@ export const useQuestionLibrary = () => {
   };
 };
 
+export interface QuestionTemplate {
+  id: string;
+  title: string;
+  description: Record<string, unknown>;
+  functionName: string;
+  parameters: { name: string; type: string }[];
+  returnType: string;
+  timeLimitSeconds: number | null;
+  testCaseCount: number;
+  hiddenTestCaseCount: number;
+  exampleTestCases: { label: string; args: unknown[]; expectedReturn: unknown }[];
+}
+
+export const useQuestionTemplates = () => {
+  const query = useQuery({
+    queryKey: ['questions', 'templates'],
+    queryFn: async () => {
+      const response = await apiClient.questions.templates.$get();
+      if (!response.ok) {
+        await throwApiError(response);
+      }
+      return (await response.json()) as QuestionTemplate[];
+    },
+    staleTime: 10 * 60 * 1000,
+    meta: {
+      ERROR_MESSAGE: "Couldn't load templates",
+    },
+  });
+
+  return {
+    templates: query.data,
+    ...query,
+  };
+};
+
+export const useCopyTemplate = () => {
+  const queryClient = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: async (templateId: string) => {
+      const response = await apiClient.questions.templates[':id'].copy.$post({
+        param: { id: templateId },
+      });
+      if (!response.ok) {
+        await throwApiError(response);
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['questions'], exact: true });
+    },
+    meta: {
+      SUCCESS_MESSAGE: 'Added to your questions',
+      ERROR_MESSAGE: "Couldn't add the template",
+    },
+  });
+
+  return {
+    copyTemplate: mutation.mutateAsync,
+    ...mutation,
+  };
+};
+
 export const useQuestionLibraryItem = (id: string) => {
   const query = useQuery({
     queryKey: ['questions', id],

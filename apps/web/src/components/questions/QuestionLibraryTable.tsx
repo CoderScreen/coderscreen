@@ -133,7 +133,9 @@ const EmptyTable = ({ noQuestions }: { noQuestions: boolean }) => {
           <div className='flex flex-col items-center justify-center py-16 px-4'>
             <EmptyStateIcon icon={RiAddLine} />
             <SmallHeader className='mt-4'>No questions yet</SmallHeader>
-            <MutedText>Create reusable questions for your assessments.</MutedText>
+            <MutedText>
+              Write your own, or use Browse templates above to start from a ready-made one.
+            </MutedText>
             <Link to='/questions/new'>
               <Button variant='primary' icon={RiAddLine} className='mt-4'>
                 New Question

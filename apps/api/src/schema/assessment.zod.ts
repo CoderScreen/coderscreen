@@ -276,6 +276,12 @@ export const LinkQuestionSchema = z.object({
 
 export type LinkQuestionSchema = z.infer<typeof LinkQuestionSchema>;
 
+export const AddTemplateQuestionSchema = z.object({
+  templateId: idString('questionLibrary'),
+  position: z.number().int().min(0),
+  points: z.number().int().min(0).max(10000).optional().default(100),
+});
+
 // === Types ===
 
 export type StartAssessmentSchema = z.infer<typeof StartAssessmentSchema>;

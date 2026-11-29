@@ -46,6 +46,28 @@ insert into question_library_test_cases (id, created_at, updated_at, question_id
   ('qltc_paren_1', now(), now(), 'ql_paren', 'Simple', '["()"]', 'true', false, 0),
   ('qltc_paren_2', now(), now(), 'ql_paren', 'Unclosed', '["(("]', 'false', true, 1);
 
+-- Shared templates (no organization), so "Browse templates" has something to
+-- show. The real ones are seeded into production from a private repo.
+insert into question_library (id, created_at, updated_at, organization_id, is_public, title, description, function_name, parameters, return_type)
+values
+  ('ql_tmpl_local_sum', now(), now(), null, true, 'Sum of a List',
+   '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Return the sum of every number in "},{"type":"text","text":"nums","marks":[{"type":"code"}]},{"type":"text","text":". An empty list sums to 0."}]}]}',
+   'sumList', '[{"name":"nums","type":"array<int>"}]', 'int'),
+  ('ql_tmpl_local_vowels', now(), now(), null, true, 'Count Vowels',
+   '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Count how many vowels (a, e, i, o, u, either case) appear in "},{"type":"text","text":"s","marks":[{"type":"code"}]},{"type":"text","text":"."}]}]}',
+   'countVowels', '[{"name":"s","type":"string"}]', 'int');
+insert into question_library_test_cases (id, created_at, updated_at, question_id, label, args, expected_return, is_hidden, position) values
+  ('qltc_tmpl_local_sum_1', now(), now(), 'ql_tmpl_local_sum', 'Basic', '[[1, 2, 3]]', '6', false, 0),
+  ('qltc_tmpl_local_sum_2', now(), now(), 'ql_tmpl_local_sum', 'Empty', '[[]]', '0', false, 1),
+  ('qltc_tmpl_local_sum_3', now(), now(), 'ql_tmpl_local_sum', 'Negatives', '[[-5, 5, -1]]', '-1', true, 2),
+  ('qltc_tmpl_local_vowels_1', now(), now(), 'ql_tmpl_local_vowels', 'Lowercase', '["hello"]', '2', false, 0),
+  ('qltc_tmpl_local_vowels_2', now(), now(), 'ql_tmpl_local_vowels', 'Mixed case', '["AEiou"]', '5', true, 1);
+
+-- A draft with no questions yet, to see the empty state.
+insert into assessments (id, organization_id, created_by_user_id, title, status, time_limit_seconds)
+select 'as_local_draft', 'org_local', id, 'Frontend Screen', 'draft', 3600
+from "user" where email = 'dev@coderscreen.test';
+
 insert into candidates (id, created_at, updated_at, organization_id, name, email) values
   ('cand_ada', now(), now(), 'org_local', 'Ada Park', 'ada@candidate.test'),
   ('cand_ben', now(), now(), 'org_local', 'Ben Ortiz', 'ben@candidate.test'),
