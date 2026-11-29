@@ -86,10 +86,10 @@ export const AssessmentHeader = ({ mode }: AssessmentHeaderProps) => {
       <Dialog open={showBackDialog} onOpenChange={setShowBackDialog}>
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
-            <DialogTitle>Go back to questions?</DialogTitle>
+            <DialogTitle>Back to questions?</DialogTitle>
             <DialogDescription>
-              Submit your code before leaving so your progress is saved. You can always come back
-              and try again.
+              Your code is saved and will be here when you come back. When you finish, your latest
+              code on every question is graded automatically.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className='mt-4'>

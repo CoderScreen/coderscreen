@@ -46,6 +46,11 @@ export const assessmentSubmissionTable = pgTable(
     startBy: timestamp('start_by', { mode: 'string', withTimezone: true }),
     // Optional note from the team, shown in the invite email (and resends).
     inviteMessage: text('invite_message'),
+    // Set once the final code has been graded after the attempt ended. Until
+    // then the score is provisional (best submitted answers only).
+    gradedAt: timestamp('graded_at', { mode: 'string', withTimezone: true }),
+    // Why final grading gave up, if it did; the score then uses submitted answers.
+    gradingError: text('grading_error'),
     isArchived: boolean('is_archived').notNull().default(false),
   },
   (t) => [

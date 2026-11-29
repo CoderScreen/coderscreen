@@ -14,7 +14,11 @@
     "deploy:web": "npx nx run @coderscreen/web:cf-deploy",
     "deploy:api": "npx nx run @coderscreen/api:cf-deploy",
     "deploy:branch:web": "npx nx run @coderscreen/web:cf-deploy:branch",
-    "deploy:branch:api": "npx nx run @coderscreen/api:cf-deploy:branch"
+    "deploy:branch:api": "npx nx run @coderscreen/api:cf-deploy:branch",
+    "infra:init": "cd infra && infisical run --silent -- terraform init",
+    "infra:plan": "cd infra && infisical run --silent -- terraform plan",
+    "infra:apply": "cd infra && infisical run --silent -- terraform apply",
+    "db:migrate:prod": "infisical run --projectId=d55059bf-709c-4604-96da-a6e1687fbf27 --env=prod --silent -- pnpm --filter @coderscreen/db db:migrate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.0.6",

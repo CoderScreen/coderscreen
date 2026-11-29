@@ -13,6 +13,20 @@ import { useState } from 'react';
 import { useTakeAssessment } from '@/contexts/TakeAssessmentContext';
 import { useSubmitAssessment } from '@/query/candidateAssessment.query';
 
+type Progress = 'submitted' | 'draft' | 'not_started';
+
+const PROGRESS_LABELS: Record<Progress, string> = {
+  submitted: 'Submitted',
+  draft: 'Draft',
+  not_started: 'Not started',
+};
+
+const PROGRESS_STYLES: Record<Progress, string> = {
+  submitted: 'bg-green-50 text-green-700',
+  draft: 'bg-blue-50 text-blue-700',
+  not_started: 'bg-gray-100 text-gray-500',
+};
+
 export const QuestionsOverview = () => {
   const { assessment, submission, getCode, saveCurrentCode, refetch, subId, token } =
     useTakeAssessment();
@@ -37,6 +51,12 @@ export const QuestionsOverview = () => {
     const starter = resolved[selectedLanguage] ?? '';
     return code !== starter && code.trim().length > 0;
   };
+
+  const questionProgress = (q: (typeof questions)[number]): Progress => {
+    if (q.bestScore !== null && q.maxScore !== null) return 'submitted';
+    return isStarted(q.id) ? 'draft' : 'not_started';
+  };
+  const untouched = questions.filter((q) => questionProgress(q) === 'not_started');
 
   const handleSelectQuestion = (questionId: string) => {
     saveCurrentCode();
@@ -72,7 +92,7 @@ export const QuestionsOverview = () => {
 
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8'>
             {questions.map((q, i) => {
-              const started = isStarted(q.id);
+              const progress = questionProgress(q);
               const bestScore = q.bestScore;
               const maxScore = q.maxScore;
               const hasSubmission = bestScore !== null && maxScore !== null;
@@ -103,16 +123,14 @@ export const QuestionsOverview = () => {
                   </div>
                   <div className='mt-3 ml-10 flex items-center gap-2'>
                     <span
-                      className={`inline-flex items-center text-sm font-medium px-2.5 py-0.5 rounded-full ${
-                        started ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'
-                      }`}
+                      className={`inline-flex items-center text-sm font-medium px-2.5 py-0.5 rounded-full ${PROGRESS_STYLES[progress]}`}
                     >
-                      {started ? 'Started' : 'Not started'}
+                      {PROGRESS_LABELS[progress]}
                     </span>
                     <span
                       className={`inline-flex items-center text-sm font-medium px-2.5 py-0.5 rounded-full ${scorePillClass}`}
                     >
-                      {hasSubmission ? `${bestScore}/${maxScore}` : '-'}
+                      {hasSubmission ? `Best: ${bestScore}/${maxScore}` : '-'}
                     </span>
                   </div>
                 </button>
@@ -122,7 +140,7 @@ export const QuestionsOverview = () => {
 
           <div className='flex justify-end'>
             <Button icon={RiSendPlaneLine} onClick={() => setShowSubmitDialog(true)}>
-              Submit Assessment
+              Submit assessment
             </Button>
           </div>
         </div>
@@ -131,12 +149,22 @@ export const QuestionsOverview = () => {
       <Dialog open={showSubmitDialog} onOpenChange={setShowSubmitDialog}>
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
-            <DialogTitle>Submit Assessment?</DialogTitle>
+            <DialogTitle>Submit assessment?</DialogTitle>
             <DialogDescription>
-              This ends the assessment for good. It will run all test cases (including hidden ones)
-              and you will not be able to come back to any question.
+              This ends the assessment. Your latest code on each question is graded against all
+              tests, and your best result per question counts, whether it's an answer you submitted
+              or your latest code. You won't be able to change anything after this.
             </DialogDescription>
           </DialogHeader>
+          {untouched.length > 0 && (
+            <div className='px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800'>
+              You haven't started{' '}
+              {untouched.length === questions.length
+                ? 'any of the questions'
+                : untouched.map((q) => q.title).join(', ')}
+              .
+            </div>
+          )}
           <DialogFooter>
             <Button variant='secondary' onClick={() => setShowSubmitDialog(false)}>
               Cancel

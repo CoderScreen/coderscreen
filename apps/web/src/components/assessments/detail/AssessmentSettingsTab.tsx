@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@coderscreen/ui/select';
+import { Textarea } from '@coderscreen/ui/textarea';
 import { MutedText } from '@coderscreen/ui/typography';
 import { RiDeleteBinLine, RiSaveLine } from '@remixicon/react';
 import { useForm } from '@tanstack/react-form';
@@ -48,6 +49,7 @@ export const AssessmentSettingsTab = ({ assessment }: AssessmentSettingsTabProps
   const form = useForm({
     defaultValues: {
       title: assessment.title,
+      description: assessment.description ?? '',
       allowedLanguages: assessment.allowedLanguages as string[],
       timeLimitPreset: timeLimitToPreset(assessment.timeLimitSeconds),
       customMinutes: timeLimitToCustomMinutes(assessment.timeLimitSeconds),
@@ -64,6 +66,7 @@ export const AssessmentSettingsTab = ({ assessment }: AssessmentSettingsTabProps
         id: assessment.id,
         data: {
           title: value.title,
+          description: value.description.trim(),
           allowedLanguages: value.allowedLanguages as (typeof ASSESSMENT_LANGUAGES)[number][],
           timeLimitSeconds,
         },
@@ -106,6 +109,24 @@ export const AssessmentSettingsTab = ({ assessment }: AssessmentSettingsTabProps
               {field.state.meta.errors?.length > 0 && (
                 <p className='text-sm text-red-600 mt-1'>{field.state.meta.errors.join(', ')}</p>
               )}
+            </div>
+          )}
+        </form.Field>
+
+        <form.Field name='description'>
+          {(field) => (
+            <div>
+              <Label htmlFor={field.name} className='block text-sm font-medium text-gray-700 mb-2'>
+                Instructions for candidates
+              </Label>
+              <Textarea
+                id={field.name}
+                rows={4}
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                placeholder='Shown on the start page. For example: what the role involves, what you look for, and whether looking things up is fine.'
+              />
             </div>
           )}
         </form.Field>

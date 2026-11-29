@@ -575,6 +575,17 @@ export const useDeleteTestCase = (assessmentId: string, questionId: string) => {
 // Submissions
 // ============================================================
 
+// While an ended attempt's final code is being graded, poll until it's done.
+const isGrading = (data: unknown) => {
+  const rows = (Array.isArray(data) ? data : [data]) as {
+    status?: string;
+    gradedAt?: string | null;
+  }[];
+  return rows.some(
+    (r) => r && (r.status === 'submitted' || r.status === 'expired') && r.gradedAt === null
+  );
+};
+
 export const useSubmissions = (assessmentId: string) => {
   const query = useQuery({
     queryKey: ['assessments', assessmentId, 'submissions'],
@@ -588,6 +599,7 @@ export const useSubmissions = (assessmentId: string) => {
       return response.json();
     },
     enabled: !!assessmentId,
+    refetchInterval: (query) => (isGrading(query.state.data) ? 5000 : false),
     meta: {
       ERROR_MESSAGE: 'Failed to fetch submissions',
     },
@@ -612,6 +624,7 @@ export const useSubmission = (assessmentId: string, subId: string) => {
       return response.json();
     },
     enabled: !!assessmentId && !!subId,
+    refetchInterval: (query) => (isGrading(query.state.data) ? 5000 : false),
     meta: {
       ERROR_MESSAGE: 'Failed to fetch submission details',
     },

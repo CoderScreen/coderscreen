@@ -17,6 +17,7 @@ export interface ReviewableSubmission {
   submittedAt: string | null;
   expiresAt: string | null;
   startBy?: string | null;
+  gradedAt?: string | null;
   totalScore: number | null;
   maxScore: number | null;
   isArchived?: boolean;
@@ -26,6 +27,7 @@ export type ReviewState =
   | 'invited'
   | 'invite_expired'
   | 'in_progress'
+  | 'grading'
   | 'needs_review'
   | 'advanced'
   | 'rejected'
@@ -38,6 +40,8 @@ export const getReviewState = (sub: ReviewableSubmission): ReviewState => {
   if (sub.status === 'in_progress') return 'in_progress';
   if (sub.decision === 'advance') return 'advanced';
   if (sub.decision === 'reject') return 'rejected';
+  // The attempt ended but its final code is still being graded.
+  if (sub.gradedAt === null && sub.status !== 'graded') return 'grading';
   // Older reviews only set status 'graded', with no decision.
   if (sub.status === 'graded') return 'reviewed';
   return 'needs_review';
@@ -101,6 +105,7 @@ export const matchesFilter = (sub: ReviewableSubmission, filter: SubmissionFilte
   const state = getReviewState(sub);
   if (filter === 'reviewed') return isReviewed(state);
   if (filter === 'invited') return state === 'invited' || state === 'invite_expired';
+  if (filter === 'needs_review') return state === 'needs_review' || state === 'grading';
   return state === filter;
 };
 
@@ -123,6 +128,8 @@ export const ReviewStateBadge = ({ sub }: { sub: ReviewableSubmission }) => {
       return <Badge variant='neutral'>Invite expired</Badge>;
     case 'in_progress':
       return <Badge variant='warning'>In progress</Badge>;
+    case 'grading':
+      return <Badge variant='neutral'>Grading…</Badge>;
     case 'needs_review':
       return <Badge variant='default'>Needs review</Badge>;
     case 'advanced':
@@ -132,4 +139,11 @@ export const ReviewStateBadge = ({ sub }: { sub: ReviewableSubmission }) => {
     case 'reviewed':
       return <Badge variant='neutral'>Reviewed</Badge>;
   }
+};
+
+/** The attempt's score, or a note that it's still being graded. */
+export const formatScore = (sub: ReviewableSubmission) => {
+  const ended = sub.status === 'submitted' || sub.status === 'expired';
+  if (ended && sub.gradedAt === null) return 'Grading…';
+  return sub.totalScore != null && sub.maxScore != null ? `${sub.totalScore}/${sub.maxScore}` : '-';
 };

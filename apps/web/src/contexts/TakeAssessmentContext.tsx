@@ -22,6 +22,7 @@ type AssessmentData = NonNullable<ReturnType<typeof useCandidateAssessment>['dat
 type CodeBuffers = Record<string, Record<string, string>>;
 
 interface TakeAssessmentContextType {
+  organizationName: string | null;
   assessment: AssessmentData['assessment'] | undefined;
   submission: AssessmentData['submission'] | undefined;
   // Returns the candidate's current draft for (questionId, currently selected
@@ -252,6 +253,8 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
 
   const value = useMemo(
     () => ({
+      organizationName:
+        (data as { organizationName?: string | null } | undefined)?.organizationName ?? null,
       assessment: data?.assessment,
       submission: data?.submission,
       getCode,

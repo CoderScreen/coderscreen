@@ -36,6 +36,9 @@ describe('getReviewState', () => {
     expect(getReviewState(sub({ decision: 'advance' }))).toBe('advanced');
     expect(getReviewState(sub({ status: 'expired', decision: 'reject' }))).toBe('rejected');
     expect(getReviewState(sub({ status: 'graded' }))).toBe('reviewed');
+    expect(getReviewState(sub({ status: 'submitted', gradedAt: null }))).toBe('grading');
+    expect(getReviewState(sub({ status: 'expired', gradedAt: null }))).toBe('grading');
+    expect(getReviewState(sub({ gradedAt: null, decision: 'advance' }))).toBe('advanced');
   });
 
   it('groups every decided attempt under the Reviewed filter', () => {
@@ -43,6 +46,7 @@ describe('getReviewState', () => {
     expect(matchesFilter(sub({ status: 'graded' }), 'reviewed')).toBe(true);
     expect(matchesFilter(sub({}), 'reviewed')).toBe(false);
     expect(matchesFilter(sub({}), 'needs_review')).toBe(true);
+    expect(matchesFilter(sub({ gradedAt: null }), 'needs_review')).toBe(true);
     expect(
       matchesFilter(sub({ status: 'not_started', startBy: '2026-01-01 00:00:00+00' }), 'invited')
     ).toBe(true);

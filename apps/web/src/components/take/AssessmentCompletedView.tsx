@@ -18,7 +18,7 @@ export const AssessmentCompletedView = ({ status }: AssessmentCompletedViewProps
               </div>
               <h1 className='text-2xl font-bold text-gray-900 mb-2'>Assessment Submitted</h1>
               <p className='text-sm text-gray-500'>
-                Your responses have been recorded. You may close this window.
+                Thanks! Your answers have been sent to the hiring team. You can close this window.
               </p>
             </>
           ) : (
@@ -28,7 +28,7 @@ export const AssessmentCompletedView = ({ status }: AssessmentCompletedViewProps
               </div>
               <h1 className='text-2xl font-bold text-gray-900 mb-2'>Time&apos;s Up</h1>
               <p className='text-sm text-gray-500'>
-                Your latest saved code has been recorded. You may close this window.
+                Your latest code was saved and sent to the hiring team. You can close this window.
               </p>
             </>
           )}

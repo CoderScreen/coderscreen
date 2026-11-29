@@ -32,7 +32,9 @@ import { LANGUAGE_LABELS } from '@/lib/languages';
 import { useGradeSubmission, useSubmission, useSubmissions } from '@/query/assessment.query';
 import {
   attemptEnded,
+  formatScore,
   getFinishedAt,
+  getReviewState,
   getTimeTaken,
   matchesFilter,
   type ReviewableSubmission,
@@ -69,11 +71,15 @@ interface QuestionDetail {
   language: string | null;
   score: number | null;
   maxScore: number | null;
+  scoredFromFinalCode?: boolean;
+  scoredAnswerAt?: string | null;
+  finalCode?: { code: string; score: number | null; maxScore: number | null } | null;
   testCaseResults: TestCaseResultDetail[];
 }
 
 type SubmissionDetail = ReviewableSubmission & {
   gradingNotes: string;
+  gradingError?: string | null;
   reviewedAt: string | null;
   candidate: { name: string; email: string } | null;
   questions: QuestionDetail[];
@@ -129,14 +135,7 @@ export const SubmissionDetailView = ({
 
           {/* Summary */}
           <div className='grid grid-cols-2 md:grid-cols-4 gap-4 py-4 mt-4 border-t border-b border-gray-200'>
-            <InfoItem
-              label='Score'
-              value={
-                sub.totalScore != null && sub.maxScore != null
-                  ? `${sub.totalScore}/${sub.maxScore}`
-                  : '-'
-              }
-            />
+            <InfoItem label='Score' value={formatScore(sub)} />
             <InfoItem label='Time taken' value={getTimeTaken(sub) ?? '-'} />
             <InfoItem label='Started' value={sub.startedAt ? formatDatetime(sub.startedAt) : '-'} />
             <InfoItem
@@ -144,6 +143,19 @@ export const SubmissionDetailView = ({
               value={finishedAt ? formatDatetime(finishedAt) : '-'}
             />
           </div>
+
+          {getReviewState(sub) === 'grading' && (
+            <div className='mt-4 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700'>
+              Grading the candidate's final code. The score updates here when it's done, usually
+              within a minute.
+            </div>
+          )}
+          {sub.gradingError && (
+            <div className='mt-4 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800'>
+              We couldn't grade the candidate's final code, so this score only counts the answers
+              they submitted. Their latest code is shown below for each question.
+            </div>
+          )}
 
           <ReviewPanel key={sub.id} assessmentId={assessmentId} sub={sub} />
 
@@ -388,8 +400,17 @@ const formatArgs = (args: unknown[]): string => args.map(formatValue).join(', ')
 
 const QuestionResult = ({ question, index }: { question: QuestionDetail; index: number }) => {
   const { title, status, code, language, score, maxScore, testCaseResults, isArchived } = question;
+  const { scoredFromFinalCode, scoredAnswerAt, finalCode } = question;
   const passed = testCaseResults.filter((r) => r.passed).length;
   const total = testCaseResults.length;
+  const [showFinal, setShowFinal] = useState(false);
+
+  const codeLabel =
+    status === 'draft'
+      ? 'Latest code (not graded)'
+      : scoredFromFinalCode
+        ? 'Final code (graded automatically when the attempt ended)'
+        : `Best submitted answer${scoredAnswerAt ? `, ${formatDatetime(scoredAnswerAt)}` : ''}`;
 
   return (
     <div className='border border-gray-200 rounded-lg overflow-hidden'>
@@ -425,9 +446,7 @@ const QuestionResult = ({ question, index }: { question: QuestionDetail; index: 
       ) : (
         <div className='p-4 space-y-4'>
           <div>
-            <MutedText className='text-xs mb-1.5 block'>
-              {status === 'draft' ? 'Latest code (not submitted)' : 'Submitted code'}
-            </MutedText>
+            <MutedText className='text-xs mb-1.5 block'>{codeLabel}</MutedText>
             <CodeEditor
               value={code}
               onChange={() => {}}
@@ -436,6 +455,29 @@ const QuestionResult = ({ question, index }: { question: QuestionDetail; index: 
               className='[&_.cm-editor]:h-auto'
             />
           </div>
+
+          {finalCode && (
+            <div className='rounded-lg border border-gray-200 bg-gray-50 px-3 py-2'>
+              <div className='flex items-center justify-between gap-3'>
+                <MutedText className='text-sm'>
+                  Their final code passed {finalCode.score ?? 0}/{finalCode.maxScore ?? 0} tests.
+                  The score uses the better answer above.
+                </MutedText>
+                <Button variant='ghost' onClick={() => setShowFinal((v) => !v)}>
+                  {showFinal ? 'Hide final code' : 'Show final code'}
+                </Button>
+              </div>
+              {showFinal && (
+                <CodeEditor
+                  value={finalCode.code}
+                  onChange={() => {}}
+                  language={language ?? undefined}
+                  readOnly
+                  className='mt-2 [&_.cm-editor]:h-auto'
+                />
+              )}
+            </div>
+          )}
 
           {total > 0 && (
             <div>

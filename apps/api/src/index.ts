@@ -9,7 +9,7 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { openAPISpecs } from 'hono-openapi';
-import { runScheduled } from '@/cron';
+import { runQueue, runScheduled } from '@/jobs';
 import { useAuth } from '@/lib/auth';
 import { classifyError } from '@/lib/errorResponse';
 import { checkHealth, pingPostgres } from '@/lib/health';
@@ -218,6 +218,9 @@ export default Sentry.withSentry(getSentryOptions, {
   },
   scheduled: async (_controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
     await runScheduled(env, ctx);
+  },
+  queue: async (batch: MessageBatch, env: Env, ctx: ExecutionContext) => {
+    await runQueue(batch, env, ctx);
   },
 });
 

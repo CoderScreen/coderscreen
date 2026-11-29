@@ -49,6 +49,7 @@ import {
 } from '@/query/assessment.query';
 import { InviteCandidateDialog } from './InviteCandidateDialog';
 import {
+  formatScore,
   getFinishedAt,
   getReviewState,
   getTimeLeft,
@@ -237,11 +238,7 @@ export const AssessmentSubmissionsTab = ({
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      {sub.totalScore != null && sub.maxScore != null
-                        ? `${sub.totalScore}/${sub.maxScore}`
-                        : '-'}
-                    </TableCell>
+                    <TableCell>{formatScore(sub)}</TableCell>
                     <TableCell>{getTimeTaken(sub) ?? '-'}</TableCell>
                     <TableCell>{sub.startedAt ? formatDatetime(sub.startedAt) : '-'}</TableCell>
                     <TableCell>{finishedAt ? formatDatetime(finishedAt) : '-'}</TableCell>
