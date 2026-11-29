@@ -79,6 +79,10 @@ values
      now() - interval '5 days', now() - interval '5 days' + interval '33 minutes', now() - interval '5 days' + interval '1 hour',
      200, 200, 'tok_local_fay', 'Clean and fast.', 'advance', now() - interval '4 days');
 
+-- Finished attempts in the seed are already graded.
+update assessment_submissions set graded_at = coalesce(submitted_at, expires_at)
+where status in ('submitted', 'expired', 'graded');
+
 insert into question_submissions (id, created_at, updated_at, submission_id, question_id, organization_id, code, language, score, max_score, is_draft) values
   ('qs_ada_two_1', now() - interval '2 hours 40 minutes', now(), 'asub_ada', 'aq_two', 'org_local',
    E'def twoSum(nums, target):\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums)):\n            if nums[i] + nums[j] == target:\n                return [i, j]\n', 'python', 3, 4, false),

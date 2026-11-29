@@ -8,6 +8,7 @@ import { hc } from 'hono/client';
 import postgres from 'postgres';
 import { vi } from 'vitest';
 import worker, { type AppRouter } from '@/index';
+import { AssessmentCodeRunService } from '@/services/AssessmentCodeRun.service';
 import { ResendService } from '@/services/third-party/Resend.service';
 
 // Everything here runs inside workerd next to the Worker under test.
@@ -145,3 +146,27 @@ export async function runCron(cron = '*/10 * * * *') {
 export const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 export const minutesFromNow = (minutes: number) => minutesAgo(-minutes);
+
+/**
+ * Stands in for the code sandbox, which tests can't run. Every test passes if
+ * `passes(code)` is true, otherwise every test fails. Pass a function that
+ * throws to simulate the sandbox being down.
+ */
+export function stubCodeRunner(
+  passes: (code: string) => boolean = (code) => code.includes('GOOD')
+) {
+  return vi
+    .spyOn(AssessmentCodeRunService.prototype, 'runTestCases')
+    .mockImplementation(async ({ code, testCases }) => {
+      const ok = passes(code);
+      return testCases.map((tc) => ({
+        testCaseId: tc.id,
+        passed: ok,
+        failureReason: ok ? 'passed' : 'wrong_output',
+        actualOutput: ok ? JSON.stringify(tc.expectedReturn) : 'null',
+        stderr: '',
+        exitCode: 0,
+        executionTimeMs: 1,
+      }));
+    });
+}

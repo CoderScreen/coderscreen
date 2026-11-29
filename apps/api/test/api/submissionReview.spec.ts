@@ -215,8 +215,13 @@ describe('attempts that run out of time', () => {
       .from(assessmentSubmissionTable)
       .where(eq(assessmentSubmissionTable.id, sub.id));
     expect(row.status).toBe('expired');
-    expect(emails).toContainEqual(
-      expect.objectContaining({ type: 'assessment_submission', to: org.email })
+    // The team hears once the final code has been graded (via the queue).
+    await vi.waitFor(
+      () =>
+        expect(emails).toContainEqual(
+          expect.objectContaining({ type: 'assessment_submission', to: org.email })
+        ),
+      { timeout: 15_000 }
     );
   });
 });

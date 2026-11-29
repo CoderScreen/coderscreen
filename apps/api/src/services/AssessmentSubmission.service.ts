@@ -628,7 +628,8 @@ export class AssessmentSubmissionService {
             (a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.createdAt < b.createdAt ? 1 : -1)
           )[0] ?? null;
       const draft = forQuestion.find((qs) => qs.isDraft) ?? null;
-      return { link: l, best, draft };
+      const final = forQuestion.find((qs) => qs.isFinal) ?? null;
+      return { link: l, best, draft, final };
     });
 
     // Batch-fetch every test result for all "best" submissions in one query,
@@ -674,7 +675,7 @@ export class AssessmentSubmissionService {
     // graded attempt the candidate actually submitted) enriched with the test
     // case definitions, falling back to the draft (their latest editor code) if
     // they never submitted.
-    const questions = perQuestion.map(({ link: l, best, draft }) => {
+    const questions = perQuestion.map(({ link: l, best, draft, final }) => {
       const aqId = l.link.id;
       const chosen = best ?? draft;
 
@@ -732,6 +733,13 @@ export class AssessmentSubmissionService {
         questionSubmissionId: best?.id ?? null,
         score: best?.score ?? null,
         maxScore: best?.maxScore ?? null,
+        scoredFromFinalCode: best?.isFinal ?? false,
+        scoredAnswerAt: best?.createdAt ?? null,
+        // Their final code, when it isn't what the score came from.
+        finalCode:
+          final && final.id !== best?.id
+            ? { code: final.code, score: final.score, maxScore: final.maxScore }
+            : null,
         testCaseResults,
       };
     });
@@ -1117,7 +1125,14 @@ export class AssessmentSubmissionService {
 
     if (!candidate) return null;
 
+    const org = await this.db
+      .select({ name: organization.name })
+      .from(organization)
+      .where(eq(organization.id, submission.organizationId))
+      .then((r) => r[0]);
+
     return {
+      organizationName: org?.name ?? null,
       submission: {
         id: submission.id,
         status: submission.status,
@@ -1234,11 +1249,40 @@ export class AssessmentSubmissionService {
       .returning()
       .then((r) => (r.length > 0 ? r[0] : null));
 
-    if (!updated) {
+    if (updated) return updated;
+
+    // Questions added to the assessment after this invite have no draft row
+    // yet. Create one, as long as the question really is part of the assessment.
+    const link = await this.db
+      .select({ id: assessmentQuestionTable.id })
+      .from(assessmentQuestionTable)
+      .where(
+        and(
+          eq(assessmentQuestionTable.id, params.questionId),
+          eq(assessmentQuestionTable.assessmentId, submission.assessmentId as Id<'assessment'>),
+          isNull(assessmentQuestionTable.archivedAt)
+        )
+      )
+      .then((r) => r[0]);
+    if (!link) {
       throw new HTTPException(404, { message: 'Question submission not found' });
     }
 
-    return updated;
+    const now = new Date().toISOString();
+    return this.db
+      .insert(questionSubmissionTable)
+      .values({
+        id: generateId('questionSubmission'),
+        createdAt: now,
+        updatedAt: now,
+        submissionId,
+        questionId: params.questionId,
+        organizationId: submission.organizationId,
+        code: params.code,
+        isDraft: true,
+      })
+      .returning()
+      .then((r) => r[0]);
   }
 
   /**
@@ -1267,8 +1311,42 @@ export class AssessmentSubmissionService {
       throw new HTTPException(400, { message: 'No language selected' });
     }
 
+    const {
+      questionSubmission: newQuestionSubmission,
+      results,
+      testCases,
+      passedCount,
+      maxScore,
+    } = await this.gradeAndRecord(submission, params.questionId, params.code, { isFinal: false });
+
+    // Return results - only show visible test results to candidate
+    const visibleResults = results.filter((r) => {
+      const tc = testCases.find((tc) => tc.id === r.testCaseId);
+      return tc && !tc.isHidden;
+    });
+
+    return {
+      questionSubmission: newQuestionSubmission,
+      score: passedCount,
+      maxScore,
+      visibleResults,
+    };
+  }
+
+  /**
+   * Get submission history for a question (all non-draft submissions)
+   */
+  /** Runs code against every test of a question (hidden ones too) and stores the graded answer. */
+  private async gradeAndRecord(
+    submission: AssessmentSubmissionEntity,
+    questionId: Id<'assessmentQuestion'>,
+    code: string,
+    options: { isFinal: boolean }
+  ) {
+    const language = submission.selectedLanguage as AssessmentLanguage;
+
     // Resolve assessmentQuestion → library question (includes signature)
-    const libraryQuestion = await this.resolveLibraryQuestion(params.questionId);
+    const libraryQuestion = await this.resolveLibraryQuestion(questionId);
 
     // Get ALL test cases (visible + hidden) from library
     const testCases = await this.db
@@ -1280,9 +1358,9 @@ export class AssessmentSubmissionService {
     // Run code against all test cases
     const codeRunService = new AssessmentCodeRunService(this.ctx);
     const results = await codeRunService.runTestCases({
-      submissionId,
-      code: params.code,
-      language: submission.selectedLanguage as AssessmentLanguage,
+      submissionId: submission.id,
+      code,
+      language,
       signature: {
         functionName: libraryQuestion.functionName,
         parameters: libraryQuestion.parameters,
@@ -1305,12 +1383,13 @@ export class AssessmentSubmissionService {
           id: questionSubmissionId,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-          submissionId: submissionId,
-          questionId: params.questionId,
+          submissionId: submission.id,
+          questionId: questionId,
           organizationId: submission.organizationId,
-          code: params.code,
-          language: submission.selectedLanguage,
+          code,
+          language,
           isDraft: false,
+          isFinal: options.isFinal,
           score: passedCount,
           maxScore: maxScore,
         })
@@ -1349,23 +1428,9 @@ export class AssessmentSubmissionService {
       return qs;
     });
 
-    // Return results - only show visible test results to candidate
-    const visibleResults = results.filter((r) => {
-      const tc = testCases.find((tc) => tc.id === r.testCaseId);
-      return tc && !tc.isHidden;
-    });
-
-    return {
-      questionSubmission: newQuestionSubmission,
-      score: passedCount,
-      maxScore,
-      visibleResults,
-    };
+    return { questionSubmission: newQuestionSubmission, results, testCases, passedCount, maxScore };
   }
 
-  /**
-   * Get submission history for a question (all non-draft submissions)
-   */
   async getSubmissionHistory(
     submissionId: Id<'assessmentSubmission'>,
     questionId: Id<'assessmentQuestion'>
@@ -1434,6 +1499,116 @@ export class AssessmentSubmissionService {
       .where(eq(assessmentSubmissionTable.id, submissionId))
       .returning()
       .then((r) => r[0]);
+  }
+
+  private async enqueueFinalGrading(submissionId: Id<'assessmentSubmission'>) {
+    try {
+      await this.ctx.env.GRADING_QUEUE.send({ submissionId });
+    } catch (err) {
+      // The cron re-queues anything still ungraded, so this only delays grading.
+      reportError(err, { tags: { feature: 'final_grading', step: 'enqueue' } });
+    }
+  }
+
+  /**
+   * Grades each question's latest code once the attempt has ended, then
+   * scores the best result per question (submitted answers or final code).
+   * Safe to run more than once: code that was already graded is skipped.
+   */
+  async finalizeGrading(submissionId: Id<'assessmentSubmission'>) {
+    const submission = await this.db
+      .select()
+      .from(assessmentSubmissionTable)
+      .where(eq(assessmentSubmissionTable.id, submissionId))
+      .then((r) => r[0]);
+    if (!submission || submission.gradedAt) return;
+    if (!['submitted', 'expired'].includes(submission.status)) return;
+
+    if (submission.selectedLanguage) {
+      const questions = await this.db
+        .select({ id: assessmentQuestionTable.id })
+        .from(assessmentQuestionTable)
+        .where(
+          and(
+            eq(assessmentQuestionTable.assessmentId, submission.assessmentId as Id<'assessment'>),
+            isNull(assessmentQuestionTable.archivedAt)
+          )
+        );
+      const rows = await this.db
+        .select()
+        .from(questionSubmissionTable)
+        .where(eq(questionSubmissionTable.submissionId, submissionId));
+
+      for (const q of questions) {
+        const forQuestion = rows.filter((r) => r.questionId === q.id);
+        const draft = forQuestion.find((r) => r.isDraft);
+        const code = draft?.code ?? '';
+        if (!code.trim()) continue;
+        const alreadyGraded = forQuestion.some(
+          (r) => !r.isDraft && r.code === code && r.language === submission.selectedLanguage
+        );
+        if (alreadyGraded) continue;
+        await this.gradeAndRecord(submission, q.id as Id<'assessmentQuestion'>, code, {
+          isFinal: true,
+        });
+      }
+    }
+
+    await this.completeGrading(submission, null);
+  }
+
+  /** Last resort when final grading keeps failing: score the submitted answers. */
+  async finalizeWithoutGrading(submissionId: Id<'assessmentSubmission'>, error: string) {
+    const submission = await this.db
+      .select()
+      .from(assessmentSubmissionTable)
+      .where(eq(assessmentSubmissionTable.id, submissionId))
+      .then((r) => r[0]);
+    if (!submission || submission.gradedAt) return;
+    await this.completeGrading(submission, error);
+  }
+
+  private async completeGrading(submission: AssessmentSubmissionEntity, error: string | null) {
+    const { totalScore, maxScore } = await this.computeWeightedAggregate(submission.id);
+    const now = new Date().toISOString();
+    const done = await this.db
+      .update(assessmentSubmissionTable)
+      .set({ totalScore, maxScore, gradedAt: now, gradingError: error, updatedAt: now })
+      .where(
+        and(
+          eq(assessmentSubmissionTable.id, submission.id),
+          isNull(assessmentSubmissionTable.gradedAt)
+        )
+      )
+      .returning({ id: assessmentSubmissionTable.id })
+      .then((r) => r.length > 0);
+    if (!done) return;
+
+    // Attempts that ran out long ago are graded quietly rather than emailing
+    // the team about stale history.
+    const endedBy = submission.status === 'expired' ? 'expired' : 'submitted';
+    const endedAt = submission.submittedAt ?? submission.expiresAt;
+    const recent = !endedAt || Date.now() - new Date(endedAt).getTime() < EXPIRY_NOTIFY_WINDOW_MS;
+    if (recent) {
+      await this.dispatchSubmissionNotifications(submission.id, endedBy, { team: true });
+    }
+  }
+
+  /** Re-queues attempts that ended a while ago but were never graded. Run from the cron. */
+  async requeueStuckGrading() {
+    const stuck = await this.db
+      .select({ id: assessmentSubmissionTable.id })
+      .from(assessmentSubmissionTable)
+      .where(
+        and(
+          inArray(assessmentSubmissionTable.status, ['submitted', 'expired']),
+          isNull(assessmentSubmissionTable.gradedAt),
+          lt(assessmentSubmissionTable.updatedAt, sql`now() - interval '15 minutes'`)
+        )
+      );
+    for (const { id } of stuck) {
+      await this.enqueueFinalGrading(id as Id<'assessmentSubmission'>);
+    }
   }
 
   /** Expires every overdue attempt across all orgs. Run from the cron. */
@@ -1507,15 +1682,7 @@ export class AssessmentSubmissionService {
         .returning({ id: assessmentSubmissionTable.id })
         .then((r) => r.length > 0);
 
-      // Attempts that ran out long ago (before this sweep existed) are marked
-      // expired quietly rather than emailing the team about stale history.
-      const expiredRecently =
-        Date.now() - new Date(submission.expiresAt).getTime() < EXPIRY_NOTIFY_WINDOW_MS;
-      if (won && expiredRecently) {
-        this.ctx.executionCtx.waitUntil(
-          this.dispatchSubmissionNotifications(submissionId, 'expired')
-        );
-      }
+      if (won) await this.enqueueFinalGrading(submissionId);
       return true;
     }
 
@@ -1609,7 +1776,10 @@ export class AssessmentSubmissionService {
       .returning()
       .then((r) => r[0]);
 
-    this.ctx.executionCtx.waitUntil(this.dispatchSubmissionNotifications(updated.id, 'submitted'));
+    this.ctx.executionCtx.waitUntil(
+      this.dispatchSubmissionNotifications(updated.id, 'submitted', { candidate: true })
+    );
+    await this.enqueueFinalGrading(updated.id);
 
     return {
       ...updated,
@@ -1620,7 +1790,8 @@ export class AssessmentSubmissionService {
 
   private async dispatchSubmissionNotifications(
     submissionId: Id<'assessmentSubmission'>,
-    endedBy: 'submitted' | 'expired'
+    endedBy: 'submitted' | 'expired',
+    audience: { candidate?: boolean; team?: boolean }
   ): Promise<void> {
     try {
       const submission = await this.db
@@ -1658,7 +1829,7 @@ export class AssessmentSubmissionService {
 
       // Receipt confirmation to the candidate (no score — results stay private
       // to the org). Skipped on expiry: they never pressed Submit.
-      if (endedBy === 'submitted') {
+      if (audience.candidate && endedBy === 'submitted') {
         sends.push(
           resendService
             .sendTransactionalEmail('submission_confirmation', candidate.email, {
@@ -1678,11 +1849,13 @@ export class AssessmentSubmissionService {
       }
 
       // Notify each org member that a submission came in.
-      const recipients = await this.db
-        .select({ email: user.email })
-        .from(member)
-        .innerJoin(user, eq(user.id, member.userId))
-        .where(eq(member.organizationId, submission.organizationId));
+      const recipients = audience.team
+        ? await this.db
+            .select({ email: user.email })
+            .from(member)
+            .innerJoin(user, eq(user.id, member.userId))
+            .where(eq(member.organizationId, submission.organizationId))
+        : [];
 
       for (const r of recipients) {
         sends.push(

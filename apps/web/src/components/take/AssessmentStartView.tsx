@@ -27,7 +27,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
 };
 
 export const AssessmentStartView = () => {
-  const { assessment, submission, subId, token } = useTakeAssessment();
+  const { assessment, submission, organizationName, subId, token } = useTakeAssessment();
   const { startAssessment, isLoading } = useStartAssessment(subId, token);
   const [selectedLanguage, setSelectedLanguage] = useState<string>('');
 
@@ -84,12 +84,12 @@ export const AssessmentStartView = () => {
               <RiCodeLine className='w-6 h-6 text-blue-600' />
             </div>
             <h1 className='text-2xl font-bold text-gray-900'>{assessment.title}</h1>
-            {candidateName && (
-              <p className='text-base text-gray-700 mt-3'>Welcome, {candidateName}</p>
-            )}
-            {assessment.description && (
-              <p className='text-sm text-gray-500 mt-2'>{assessment.description}</p>
-            )}
+            <p className='text-base text-gray-700 mt-3'>
+              {candidateName ? `Hi ${candidateName}, ` : ''}
+              {organizationName
+                ? `${organizationName} invited you to this assessment.`
+                : 'You were invited to this assessment.'}
+            </p>
             {startBy && (
               <p className='text-sm text-gray-500 mt-2'>
                 Start by {new Date(startBy).toLocaleString()}
@@ -110,6 +110,35 @@ export const AssessmentStartView = () => {
                 {assessment.questions.length} question{assessment.questions.length !== 1 ? 's' : ''}
               </span>
             </div>
+          </div>
+
+          {assessment.description && (
+            <div className='mb-6 rounded-lg border border-gray-200 bg-gray-50 p-4'>
+              <p className='text-xs font-medium uppercase tracking-wide text-gray-500 mb-1.5'>
+                Instructions{organizationName ? ` from ${organizationName}` : ''}
+              </p>
+              <p className='text-sm text-gray-700 whitespace-pre-wrap'>{assessment.description}</p>
+            </div>
+          )}
+
+          <div className='mb-6'>
+            <p className='text-sm font-medium text-gray-900 mb-2'>How it works</p>
+            <ul className='list-disc pl-5 space-y-1 text-sm text-gray-600'>
+              <li>Work on the questions in any order and switch between them anytime.</li>
+              <li>
+                <strong className='font-medium text-gray-800'>Run</strong> checks your code against
+                the example tests. Your work is saved as you type.
+              </li>
+              <li>
+                <strong className='font-medium text-gray-800'>Submit answer</strong> grades your
+                code against all tests, including hidden ones, and shows how many pass.
+              </li>
+              <li>
+                When you finish, your latest code is graded too. Your best result on each question
+                counts, so trying something new never costs you a passing answer.
+              </li>
+              <li>When you're done, press Submit assessment.</li>
+            </ul>
           </div>
 
           <div className='space-y-4'>
@@ -137,8 +166,9 @@ export const AssessmentStartView = () => {
 
             <div className='bg-amber-50 border border-amber-200 rounded-lg p-3'>
               <p className='text-sm text-amber-800'>
-                Once started, the timer cannot be paused. Make sure you have a stable internet
-                connection and enough time to complete the assessment.
+                {assessment.timeLimitSeconds
+                  ? 'Once you start, the timer keeps running even if you close the tab. When it runs out, your latest code is graded automatically.'
+                  : 'There is no time limit, but make sure you have a stable internet connection.'}
               </p>
             </div>
 

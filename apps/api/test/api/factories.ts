@@ -4,6 +4,7 @@ import { assessmentQuestionTable } from '@coderscreen/db/assessmentQuestion.db';
 import { assessmentSubmissionTable } from '@coderscreen/db/assessmentSubmission.db';
 import { candidateTable } from '@coderscreen/db/candidate.db';
 import { questionLibraryTable } from '@coderscreen/db/questionLibrary.db';
+import { questionLibraryTestCaseTable } from '@coderscreen/db/questionLibraryTestCase.db';
 import { questionSubmissionTable } from '@coderscreen/db/questionSubmission.db';
 import { db, minutesAgo, type TestOrg } from './helpers';
 
@@ -30,6 +31,23 @@ export async function createAssessment(org: TestOrg, overrides: Partial<NewAsses
     })
     .returning();
   return row;
+}
+
+/** Adds `count` test cases to a library question; the last one is hidden. */
+export async function addTestCases(libraryQuestionId: string, count = 4) {
+  await db()
+    .insert(questionLibraryTestCaseTable)
+    .values(
+      Array.from({ length: count }, (_, i) => ({
+        id: generateId('questionLibraryTestCase'),
+        questionId: libraryQuestionId as never,
+        label: `Case ${i + 1}`,
+        args: [i],
+        expectedReturn: i,
+        isHidden: i === count - 1,
+        position: i,
+      }))
+    );
 }
 
 /** A library question linked to the assessment. Returns the link row (what submissions reference). */

@@ -14,6 +14,7 @@ import { MutedText } from '@coderscreen/ui/typography';
 import { RiArrowLeftLine } from '@remixicon/react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  formatScore,
   getFinishedAt,
   getTimeTaken,
   type ReviewableSubmission,
@@ -93,11 +94,7 @@ export const CandidateDetailView = ({ candidateId }: { candidateId: string }) =>
                         <TableCell>
                           <ReviewStateBadge sub={sub} />
                         </TableCell>
-                        <TableCell>
-                          {sub.totalScore != null && sub.maxScore != null
-                            ? `${sub.totalScore}/${sub.maxScore}`
-                            : '-'}
-                        </TableCell>
+                        <TableCell>{formatScore(sub)}</TableCell>
                         <TableCell>{getTimeTaken(sub) ?? '-'}</TableCell>
                         <TableCell>{finishedAt ? formatDatetime(finishedAt) : '-'}</TableCell>
                       </TableRow>

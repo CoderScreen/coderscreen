@@ -23,6 +23,18 @@
 	"triggers": {
 		"crons": ["*/10 * * * *"],
 	},
+	// Grades each finished attempt's latest code (see src/jobs.ts).
+	"queues": {
+		"producers": [{ "binding": "GRADING_QUEUE", "queue": "coderscreen-final-grading" }],
+		"consumers": [
+			{
+				"queue": "coderscreen-final-grading",
+				"max_batch_size": 1,
+				"max_batch_timeout": 1,
+				"max_retries": 5,
+			},
+		],
+	},
 	"routes": [
 		{
 			"pattern": "api.coderscreen.com",
@@ -118,6 +130,17 @@
 	"env": {
 		"staging": {
 			"name": "coderscreen-api-staging",
+			"queues": {
+				"producers": [{ "binding": "GRADING_QUEUE", "queue": "coderscreen-final-grading-staging" }],
+				"consumers": [
+					{
+						"queue": "coderscreen-final-grading-staging",
+						"max_batch_size": 1,
+						"max_batch_timeout": 1,
+						"max_retries": 5,
+					},
+				],
+			},
 			"routes": [
 				{
 					"pattern": "staging-api.coderscreen.com",

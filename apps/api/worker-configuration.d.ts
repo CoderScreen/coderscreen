@@ -30,6 +30,7 @@ declare namespace Cloudflare {
 		WHITEBOARD_ASSETS_BUCKET: R2Bucket;
 		API_RATE_LIMITER: RateLimit;
 		HYPERDRIVE?: Hyperdrive;
+		GRADING_QUEUE: Queue<import("./src/jobs").FinalGradingMessage>;
 	}
 }
 interface Env extends Cloudflare.Env {}
