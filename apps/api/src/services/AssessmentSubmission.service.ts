@@ -28,6 +28,7 @@ import {
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { isCanaryOrg } from '@/canary/fixtures';
 import { useDb } from '@/db/client';
 import { AppContext } from '@/index';
 import { reportError } from '@/lib/report';
@@ -1921,7 +1922,8 @@ export class AssessmentSubmissionService {
         .from(assessmentSubmissionTable)
         .where(eq(assessmentSubmissionTable.id, submissionId))
         .then((r) => (r.length > 0 ? r[0] : null));
-      if (!submission) return;
+      // The production canary's attempts have nobody to tell.
+      if (!submission || isCanaryOrg(submission.organizationId)) return;
 
       const assessment = await this.db
         .select()

@@ -39,6 +39,10 @@ export default defineWorkersConfig({
       workers: {
         main: './src/index.ts',
         singleWorker: true,
+        // Tests keep their data in Postgres (a fresh org each), not in Durable
+        // Object storage. Per-test storage isolation can't unwind the SQLite
+        // storage the Room and Sandbox objects use, which the canary checks touch.
+        isolatedStorage: false,
         wrangler: { configPath: `${testConfigDir}/wrangler.jsonc` },
         miniflare: {
           bindings: {

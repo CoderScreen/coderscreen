@@ -217,8 +217,8 @@ export default Sentry.withSentry(getSentryOptions, {
     if (previewResponse) return previewResponse;
     return app.fetch(request, env, ctx);
   },
-  scheduled: async (_controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    await runScheduled(env, ctx);
+  scheduled: async (controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
+    await runScheduled(controller.cron, env, ctx);
   },
   queue: async (batch: MessageBatch, env: Env, ctx: ExecutionContext) => {
     await runQueue(batch, env, ctx);

@@ -21,7 +21,9 @@
 	"upload_source_maps": true,
 	// Expires assessment attempts that ran out of time and emails the team.
 	"triggers": {
-		"crons": ["*/10 * * * *"],
+		// Every 10 minutes: expire attempts and re-queue grading. Every 30: the
+		// production checks in src/canary (CANARY_CRON in src/jobs.ts).
+		"crons": ["*/10 * * * *", "*/30 * * * *"],
 	},
 	// Grades each finished attempt's latest code (see src/jobs.ts).
 	"queues": {
