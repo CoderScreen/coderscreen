@@ -57,6 +57,7 @@ interface QuestionItem {
   id: string;
   questionId?: string;
   title: string;
+  kind?: 'code' | 'written';
   description: Record<string, unknown>;
   position: number;
   points: number;
@@ -316,8 +317,10 @@ const QuestionRow = ({ question, index, assessmentId, onEdit }: QuestionRowProps
         <TableCell className='text-gray-500 font-medium'>{index + 1}</TableCell>
         <TableCell>{question.title}</TableCell>
         <TableCell>
-          {testCases.length === 0 ? (
-            <span className='text-amber-700'>None yet</span>
+          {question.kind === 'written' ? (
+            <span className='text-gray-500'>Written · graded by hand</span>
+          ) : testCases.length === 0 ? (
+            <span className='text-gray-500'>Graded by hand</span>
           ) : (
             <span className='inline-flex items-center gap-1 text-gray-500'>
               <RiCheckboxCircleLine className='size-3.5' />
@@ -392,7 +395,7 @@ const AddQuestionsDialog = ({
         <DialogHeader>
           <DialogTitle>Add questions</DialogTitle>
           <DialogDescription>
-            Templates come with test cases, so they're ready for candidates as soon as you add them.
+            Templates come with test cases, so they're graded automatically as soon as you add them.
           </DialogDescription>
         </DialogHeader>
 

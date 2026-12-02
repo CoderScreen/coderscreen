@@ -10,10 +10,15 @@ interface AssessmentSubmissionEmailParams {
   submitted_at: string;
   view_link: string;
   ended_by?: 'submitted' | 'expired';
+  /** Answers the team still has to score by hand. */
+  awaiting_grade_count?: number;
 }
 
-const formatScore = (score: number | null, maxScore: number | null): string => {
+const formatScore = (score: number | null, maxScore: number | null, awaiting: number): string => {
   if (score == null || maxScore == null) return 'Not scored';
+  if (awaiting > 0) {
+    return `${score} / ${maxScore} so far · ${awaiting} answer${awaiting === 1 ? '' : 's'} to grade`;
+  }
   return `${score} / ${maxScore}`;
 };
 
@@ -34,7 +39,7 @@ const formatDate = (iso: string): string => {
 };
 
 export function buildAssessmentSubmissionEmail(params: AssessmentSubmissionEmailParams) {
-  const score = formatScore(params.score, params.max_score);
+  const score = formatScore(params.score, params.max_score, params.awaiting_grade_count ?? 0);
   const submitted = formatDate(params.submitted_at);
   const expired = params.ended_by === 'expired';
   const copy = expired

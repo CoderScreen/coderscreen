@@ -28,8 +28,8 @@ PG_CONTAINER="coderscreen-local-pg"
 PG_VOLUME="coderscreen-local-pg-data"
 PG_PORT="${LOCAL_PG_PORT:-55433}"
 DB_URL="postgres://postgres:localdev@localhost:${PG_PORT}/postgres"
-API_PORT=8000
-WEB_PORT=3000
+API_PORT="${LOCAL_API_PORT:-8000}"
+WEB_PORT="${LOCAL_WEB_PORT:-3000}"
 
 DEV_EMAIL="dev@coderscreen.test"
 DEV_PASSWORD="localdev-password"

@@ -39,6 +39,11 @@ export function resolveStarterCode(
   allowedLanguages: AssessmentLanguage[]
 ): Partial<Record<AssessmentLanguage, string>> {
   const result: Partial<Record<AssessmentLanguage, string>> = {};
+  // No function means no tests and no harness: start blank in any language.
+  if (!signature.functionName) {
+    for (const lang of allowedLanguages) result[lang] = overrides[lang] ?? '';
+    return result;
+  }
   for (const lang of allowedLanguages) {
     const harness = HARNESSES[lang];
     if (!harness) continue;

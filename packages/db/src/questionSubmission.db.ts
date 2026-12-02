@@ -32,6 +32,9 @@ export const questionSubmissionTable = pgTable(
     isDraft: boolean('is_draft').notNull().default(true),
     // Graded automatically from the candidate's latest code when the attempt ended.
     isFinal: boolean('is_final').notNull().default(false),
+    // Scored by a reviewer instead of tests: `score` is points out of
+    // `maxScore` (the question's points), null until someone grades it.
+    handGraded: boolean('hand_graded').notNull().default(false),
   },
   (t) => [index('idx_question_submission_submission_question').on(t.submissionId, t.questionId)]
 );

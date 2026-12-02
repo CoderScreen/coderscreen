@@ -14,6 +14,12 @@ export const TypeStringSchema = z.string().regex(/^(string|int|float|bool|null|o
 
 const IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
+// Empty means no function: the candidate starts from a blank editor and the
+// question is graded by hand. Test cases need a function name.
+const FunctionNameSchema = z.union([z.literal(''), z.string().regex(IDENT_RE)]);
+const QuestionKindSchema = z.enum(['code', 'written']);
+const ReferenceAnswerSchema = z.string().max(20000).nullable();
+
 export const ParameterSchema = z.object({
   name: z.string().min(1).regex(IDENT_RE),
   type: TypeStringSchema,
@@ -38,6 +44,8 @@ export const QuestionLibrarySchema = z.object({
   updatedAt: z.string(),
   title: z.string().min(1).max(200),
   description: z.record(z.any()),
+  kind: QuestionKindSchema,
+  referenceAnswer: z.string().nullable(),
   functionName: z.string(),
   parameters: z.array(ParameterSchema),
   returnType: TypeStringSchema,
@@ -51,9 +59,11 @@ export const QuestionLibrarySchema = z.object({
 export const CreateQuestionLibrarySchema = z.object({
   title: z.string().min(1).max(200),
   description: z.record(z.any()).optional().default({}),
-  functionName: z.string().min(1).regex(IDENT_RE),
+  kind: QuestionKindSchema.optional().default('code'),
+  referenceAnswer: ReferenceAnswerSchema.optional().default(null),
+  functionName: FunctionNameSchema.optional().default(''),
   parameters: z.array(ParameterSchema).max(10).optional().default([]),
-  returnType: TypeStringSchema,
+  returnType: TypeStringSchema.optional().default('null'),
   starterCode: StarterCodeMapSchema.optional().default({}),
   timeLimitSeconds: z.number().int().positive().nullable().optional().default(null),
   testCases: QuestionTestCasesSchema.optional(),
@@ -62,7 +72,9 @@ export const CreateQuestionLibrarySchema = z.object({
 export const UpdateQuestionLibrarySchema = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.record(z.any()).optional(),
-  functionName: z.string().min(1).regex(IDENT_RE).optional(),
+  kind: QuestionKindSchema.optional(),
+  referenceAnswer: ReferenceAnswerSchema.optional(),
+  functionName: FunctionNameSchema.optional(),
   parameters: z.array(ParameterSchema).max(10).optional(),
   returnType: TypeStringSchema.optional(),
   starterCode: StarterCodeMapSchema.optional(),

@@ -57,6 +57,11 @@ export const AssessmentStartView = () => {
     );
   }
 
+  const questions = assessment.questions as { kind?: string; gradedBy?: string }[];
+  const hasCode = questions.some((q) => q.kind !== 'written');
+  const hasTested = questions.some((q) => q.gradedBy !== 'hand');
+  const hasHandGraded = questions.some((q) => q.gradedBy === 'hand');
+
   const formatTimeLimit = (seconds: number) => {
     if (seconds >= 3600) {
       const hours = Math.floor(seconds / 3600);
@@ -67,9 +72,9 @@ export const AssessmentStartView = () => {
   };
 
   const handleStart = async () => {
-    if (!selectedLanguage) return;
+    if (hasCode && !selectedLanguage) return;
     try {
-      await startAssessment({ selectedLanguage });
+      await startAssessment(hasCode ? { selectedLanguage } : {});
     } catch {
       // The mutation already toasts the reason (for example, the link expired).
     }
@@ -125,49 +130,62 @@ export const AssessmentStartView = () => {
             <p className='text-sm font-medium text-gray-900 mb-2'>How it works</p>
             <ul className='list-disc pl-5 space-y-1 text-sm text-gray-600'>
               <li>Work on the questions in any order and switch between them anytime.</li>
-              <li>
-                <strong className='font-medium text-gray-800'>Run</strong> checks your code against
-                the example tests. Your work is saved as you type.
-              </li>
-              <li>
-                <strong className='font-medium text-gray-800'>Submit answer</strong> grades your
-                code against all tests, including hidden ones, and shows how many pass.
-              </li>
-              <li>
-                When you finish, your latest code is graded too. Your best result on each question
-                counts, so trying something new never costs you a passing answer.
-              </li>
+              {hasTested && (
+                <>
+                  <li>
+                    <strong className='font-medium text-gray-800'>Run</strong> checks your code
+                    against the example tests. Your work is saved as you type.
+                  </li>
+                  <li>
+                    <strong className='font-medium text-gray-800'>Submit answer</strong> grades your
+                    code against all tests, including hidden ones, and shows how many pass.
+                  </li>
+                  <li>
+                    When you finish, your latest code is graded too. Your best result on each
+                    question counts, so trying something new never costs you a passing answer.
+                  </li>
+                </>
+              )}
+              {hasHandGraded && (
+                <li>
+                  {hasTested ? 'Some questions are' : 'Your answers are'} reviewed by{' '}
+                  {organizationName ?? 'the hiring team'}. Write your answer and it's saved as you
+                  type; there's nothing to run.
+                </li>
+              )}
               <li>When you're done, press Submit assessment.</li>
             </ul>
           </div>
 
           <div className='space-y-4'>
-            <div>
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: captions a Radix Select (custom control biome can't detect as an input) */}
-              <label className='block text-sm font-medium text-gray-700 mb-1.5'>
-                Programming Language
-              </label>
-              <Select value={selectedLanguage} onValueChange={setSelectedLanguage}>
-                <SelectTrigger>
-                  <SelectValue placeholder='Select a language...' />
-                </SelectTrigger>
-                <SelectContent>
-                  {assessment.allowedLanguages.map((lang) => (
-                    <SelectItem key={lang} value={lang}>
-                      <div className='flex items-center gap-2'>
-                        <LanguageIcon language={lang} />
-                        <span>{LANGUAGE_LABELS[lang] ?? lang}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {hasCode && (
+              <div>
+                {/* biome-ignore lint/a11y/noLabelWithoutControl: captions a Radix Select (custom control biome can't detect as an input) */}
+                <label className='block text-sm font-medium text-gray-700 mb-1.5'>
+                  Programming Language
+                </label>
+                <Select value={selectedLanguage} onValueChange={setSelectedLanguage}>
+                  <SelectTrigger>
+                    <SelectValue placeholder='Select a language...' />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {assessment.allowedLanguages.map((lang) => (
+                      <SelectItem key={lang} value={lang}>
+                        <div className='flex items-center gap-2'>
+                          <LanguageIcon language={lang} />
+                          <span>{LANGUAGE_LABELS[lang] ?? lang}</span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className='bg-amber-50 border border-amber-200 rounded-lg p-3'>
               <p className='text-sm text-amber-800'>
                 {assessment.timeLimitSeconds
-                  ? 'Once you start, the timer keeps running even if you close the tab. When it runs out, your latest code is graded automatically.'
+                  ? 'Once you start, the timer keeps running even if you close the tab. When it runs out, your latest answers are submitted automatically.'
                   : 'There is no time limit, but make sure you have a stable internet connection.'}
               </p>
             </div>
@@ -177,7 +195,7 @@ export const AssessmentStartView = () => {
               icon={RiPlayLine}
               onClick={handleStart}
               isLoading={isLoading}
-              disabled={!selectedLanguage}
+              disabled={hasCode && !selectedLanguage}
             >
               Start Assessment
             </Button>

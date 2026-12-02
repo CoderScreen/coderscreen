@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatScore,
   getFinishedAt,
   getReviewState,
   getTimeTaken,
@@ -88,5 +89,15 @@ describe('sortSubmissions', () => {
 
   it('ranks by score with unscored attempts last', () => {
     expect(sortSubmissions([c, b, a], 'score').map((s) => s.id)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('formatScore', () => {
+  it('says how many answers still need a score', () => {
+    expect(formatScore(sub({ gradedAt: '2026-11-20 10:43:00+00' }))).toBe('50/100');
+    expect(formatScore(sub({ gradedAt: '2026-11-20 10:43:00+00', awaitingGradeCount: 2 }))).toBe(
+      '50/100 so far · 2 to grade'
+    );
+    expect(formatScore(sub({ gradedAt: null, awaitingGradeCount: 2 }))).toBe('Grading…');
   });
 });

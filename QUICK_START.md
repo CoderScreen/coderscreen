@@ -12,6 +12,8 @@ With Docker running and `pnpm install` done:
 pnpm dev:local          # add --reset to wipe and reseed
 ```
 
+If ports 3000 or 8000 are taken (another checkout running), pick others: `LOCAL_WEB_PORT=3100 LOCAL_API_PORT=8100 pnpm dev:local`.
+
 This starts a throwaway Postgres in Docker, syncs the schema, seeds a demo org and assessment, and runs the API (`localhost:8000`) and web app (`localhost:3000`). Sign in with `dev@coderscreen.test` / `localdev-password`. It doesn't need Stripe, Resend or OAuth keys, and it never uses the database in `.dev.vars`. Emails are printed in the terminal. Running candidate code needs the sandbox container, which this mode skips, so final grading falls back to submitted answers after a few minutes of retries. To run code, follow the full setup below.
 
 ## Prerequisites

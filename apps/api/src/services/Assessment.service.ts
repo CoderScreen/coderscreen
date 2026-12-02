@@ -30,7 +30,11 @@ import {
   UpdateTestCaseSchema,
 } from '@/schema/assessment.zod';
 import { AssessmentSubmissionService } from '@/services/AssessmentSubmission.service';
-import { QuestionLibraryService, replaceTestCases } from '@/services/QuestionLibrary.service';
+import {
+  assertCanHaveTests,
+  QuestionLibraryService,
+  replaceTestCases,
+} from '@/services/QuestionLibrary.service';
 import { getQuestionUsage, usageFor } from '@/services/questionUsage';
 
 export class AssessmentService {
@@ -153,7 +157,9 @@ export class AssessmentService {
       position: r.link.position,
       points: r.link.points,
       title: r.question.title,
+      kind: r.question.kind,
       description: r.question.description,
+      referenceAnswer: r.question.referenceAnswer,
       functionName: r.question.functionName,
       parameters: r.question.parameters,
       returnType: r.question.returnType,
@@ -254,7 +260,7 @@ export class AssessmentService {
   async publishAssessment(id: Id<'assessment'>) {
     const { orgId } = getSession(this.ctx);
 
-    // Validate: at least 1 question with at least 1 test case
+    // Validate: at least 1 question
     const rows = await this.db
       .select({
         link: assessmentQuestionTable,
@@ -279,23 +285,7 @@ export class AssessmentService {
       });
     }
 
-    // Check each question has at least one test case (batch fetch)
-    const questionIds = rows.map((r) => r.question.id);
-    const allTestCases = await this.db
-      .select()
-      .from(questionLibraryTestCaseTable)
-      .where(inArray(questionLibraryTestCaseTable.questionId, questionIds));
-
-    const questionsWithTestCases = new Set(allTestCases.map((tc) => tc.questionId));
-
-    for (const r of rows) {
-      if (!questionsWithTestCases.has(r.question.id)) {
-        throw new HTTPException(400, {
-          message: `Question "${r.question.title}" must have at least one test case before publishing`,
-        });
-      }
-    }
-
+    // Questions without tests are graded by hand, so tests aren't required.
     return this.db
       .update(assessmentTable)
       .set({
@@ -348,7 +338,9 @@ export class AssessmentService {
           organizationId: orgId,
           createdByUserId: user.id,
           title: values.title,
+          kind: values.kind,
           description: values.description,
+          referenceAnswer: values.referenceAnswer,
           functionName: values.functionName,
           // zod-validated; cast narrows from `string` to literal types.
           parameters: values.parameters as Parameter[],
@@ -382,6 +374,8 @@ export class AssessmentService {
       return {
         ...link,
         title: libraryQuestion.title,
+        kind: libraryQuestion.kind,
+        referenceAnswer: libraryQuestion.referenceAnswer,
         description: libraryQuestion.description,
         functionName: libraryQuestion.functionName,
         parameters: libraryQuestion.parameters,
@@ -439,6 +433,8 @@ export class AssessmentService {
     return {
       ...link,
       title: libraryQuestion.title,
+      kind: libraryQuestion.kind,
+      referenceAnswer: libraryQuestion.referenceAnswer,
       description: libraryQuestion.description,
       functionName: libraryQuestion.functionName,
       parameters: libraryQuestion.parameters,
@@ -477,6 +473,8 @@ export class AssessmentService {
       return {
         ...link,
         title: question.title,
+        kind: question.kind,
+        referenceAnswer: question.referenceAnswer,
         description: question.description,
         functionName: question.functionName,
         parameters: question.parameters,
@@ -512,7 +510,10 @@ export class AssessmentService {
 
     const libraryUpdates: Record<string, unknown> = {};
     if (values.title !== undefined) libraryUpdates.title = values.title;
+    if (values.kind !== undefined) libraryUpdates.kind = values.kind;
     if (values.description !== undefined) libraryUpdates.description = values.description;
+    if (values.referenceAnswer !== undefined)
+      libraryUpdates.referenceAnswer = values.referenceAnswer;
     if (values.starterCode !== undefined) libraryUpdates.starterCode = values.starterCode;
     if (values.functionName !== undefined) libraryUpdates.functionName = values.functionName;
     if (values.parameters !== undefined)
@@ -542,6 +543,7 @@ export class AssessmentService {
       }
 
       const nextSignature = {
+        kind: values.kind ?? current.kind,
         functionName: values.functionName ?? current.functionName,
         parameters: (values.parameters ?? current.parameters) as Parameter[],
         returnType: (values.returnType ?? current.returnType) as TypeString,
@@ -553,15 +555,17 @@ export class AssessmentService {
       if (
         !values.testCases &&
         // Without a replacement list, cases that no longer fit the signature
-        // can't be kept, so they go in the same transaction.
-        signatureChangesInvalidateTestCases(
-          {
-            functionName: current.functionName,
-            parameters: current.parameters,
-            returnType: current.returnType,
-          },
-          nextSignature
-        )
+        // (or a question that became written) can't be kept, so they go in
+        // the same transaction.
+        (nextSignature.kind === 'written' ||
+          signatureChangesInvalidateTestCases(
+            {
+              functionName: current.functionName,
+              parameters: current.parameters,
+              returnType: current.returnType,
+            },
+            nextSignature
+          ))
       ) {
         await tx
           .delete(questionLibraryTestCaseTable)
@@ -588,6 +592,8 @@ export class AssessmentService {
       return {
         ...updatedLink,
         title: libraryQuestion.title,
+        kind: libraryQuestion.kind,
+        referenceAnswer: libraryQuestion.referenceAnswer,
         description: libraryQuestion.description,
         functionName: libraryQuestion.functionName,
         parameters: libraryQuestion.parameters,
@@ -697,6 +703,7 @@ export class AssessmentService {
     if (!question) {
       throw new HTTPException(404, { message: 'Library question not found' });
     }
+    assertCanHaveTests(question);
     validateTestCaseShape(
       { parameters: question.parameters, returnType: question.returnType },
       values.args,

@@ -40,6 +40,7 @@ type TransactionEmailParams = {
       submitted_at: string;
       view_link: string;
       ended_by?: 'submitted' | 'expired';
+      awaiting_grade_count?: number;
     };
   };
   assessment_invitation: {

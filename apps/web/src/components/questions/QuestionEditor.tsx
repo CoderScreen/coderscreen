@@ -17,6 +17,8 @@ import { Divider } from '@coderscreen/ui/divider';
 import { SmallHeader } from '@coderscreen/ui/heading';
 import { Input } from '@coderscreen/ui/input';
 import { Label } from '@coderscreen/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@coderscreen/ui/tabs';
+import { Textarea } from '@coderscreen/ui/textarea';
 import { MutedText } from '@coderscreen/ui/typography';
 import { RiAddLine, RiAlertLine, RiArrowLeftLine, RiSaveLine } from '@remixicon/react';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
@@ -33,6 +35,7 @@ import { useCreateQuestionLibrary, useUpdateQuestionLibrary } from '@/query/ques
 
 type Context = 'library' | 'assessment';
 type Mode = 'create' | 'edit';
+type Kind = 'code' | 'written';
 
 interface SavedTestCase {
   id: string;
@@ -46,7 +49,9 @@ interface SavedTestCase {
 interface QuestionShape {
   id: string;
   title: string;
+  kind?: Kind;
   description: Record<string, unknown>;
+  referenceAnswer?: string | null;
   position?: number;
   points?: number;
   timeLimitSeconds: number | null;
@@ -82,8 +87,10 @@ interface DraftTestCase extends TestCaseRowData {
 
 interface Draft {
   title: string;
+  kind: Kind;
   points: number;
   description: Record<string, unknown>;
+  referenceAnswer: string;
   signature: Signature;
   starterOverrides: Partial<Record<FunctionModeLanguage, string>>;
   testCases: DraftTestCase[];
@@ -93,8 +100,10 @@ const NEW_DESCRIPTION_DOC = { type: 'doc', content: [{ type: 'paragraph' }] };
 
 const draftFromQuestion = (question?: QuestionShape): Draft => ({
   title: question?.title ?? '',
+  kind: question?.kind ?? 'code',
   points: question?.points ?? 100,
   description: question?.description ?? NEW_DESCRIPTION_DOC,
+  referenceAnswer: question?.referenceAnswer ?? '',
   signature: {
     functionName: question?.functionName ?? '',
     parameters: question?.parameters ?? [],
@@ -150,6 +159,7 @@ export const QuestionEditor = ({
   const [titleError, setTitleError] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [reviewPromptOpen, setReviewPromptOpen] = useState(false);
+  const [confirmWrittenOpen, setConfirmWrittenOpen] = useState(false);
   // Set right before navigating away on purpose (after creating), so the
   // unsaved-changes prompt doesn't fire.
   const leavingOnPurpose = useRef(false);
@@ -199,7 +209,12 @@ export const QuestionEditor = ({
       expectedReturn,
       isHidden,
     }));
-    const details = { title: draft.title.trim(), description: draft.description };
+    const details = {
+      title: draft.title.trim(),
+      kind: draft.kind,
+      description: draft.description,
+      referenceAnswer: draft.referenceAnswer.trim() || null,
+    };
     const signature = {
       functionName: draft.signature.functionName,
       parameters: draft.signature.parameters,
@@ -353,6 +368,15 @@ export const QuestionEditor = ({
       ),
     }));
 
+  // Written answers are graded by hand, so they keep no tests.
+  const setKind = (kind: Kind) => {
+    if (kind === 'written' && draft.testCases.length > 0) {
+      setConfirmWrittenOpen(true);
+      return;
+    }
+    setDraft((d) => ({ ...d, kind }));
+  };
+
   const removeTestCase = (key: string) =>
     setDraft((d) => ({ ...d, testCases: d.testCases.filter((tc) => tc.key !== key) }));
 
@@ -421,6 +445,21 @@ export const QuestionEditor = ({
         </div>
 
         <div className='mt-4 space-y-4'>
+          <div>
+            <Label className='block text-sm font-medium text-gray-700 mb-1.5'>Answer type</Label>
+            <Tabs value={draft.kind} onValueChange={(v) => setKind(v as Kind)}>
+              <TabsList variant='solid'>
+                <TabsTrigger value='code'>Code</TabsTrigger>
+                <TabsTrigger value='written'>Written answer</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <MutedText className='mt-1.5'>
+              {draft.kind === 'written'
+                ? 'Candidates type their answer in a text box. You score it by hand.'
+                : 'Candidates write code. Add tests to grade it automatically, or leave them out and score it by hand.'}
+            </MutedText>
+          </div>
+
           <div className='grid grid-cols-[1fr_auto] gap-3'>
             <div>
               <Label
@@ -474,99 +513,124 @@ export const QuestionEditor = ({
               <EditorContent editor={editor} />
             </div>
           </div>
-        </div>
-      </section>
 
-      <Divider />
-
-      {/* Function signature section */}
-      <section>
-        <div>
-          <SmallHeader>Function signature</SmallHeader>
-          <MutedText>
-            Declare the function the candidate writes. We use this to generate per-language starter
-            code and to type-check the test case args.
-          </MutedText>
-        </div>
-
-        <div className='mt-4'>
-          <SignatureEditor
-            signature={draft.signature}
-            onChange={setSignature}
-            starterOverrides={draft.starterOverrides}
-            onStarterOverridesChange={(starterOverrides) =>
-              setDraft((d) => ({ ...d, starterOverrides }))
-            }
-          />
-        </div>
-      </section>
-
-      <Divider />
-
-      {/* Test cases section */}
-      <section className='pb-12'>
-        <div className='flex items-start justify-between gap-4'>
           <div>
-            <SmallHeader>Test cases</SmallHeader>
-            <MutedText>
-              We call your function with each test case's args and compare the return value to the
-              expected return. Hidden cases run on submit but stay invisible to candidates.
-            </MutedText>
+            <Label
+              htmlFor='question-reference-answer'
+              className='block text-sm font-medium text-gray-700 mb-1.5'
+            >
+              Reference answer <span className='font-normal text-gray-400'>(optional)</span>
+            </Label>
+            <Textarea
+              id='question-reference-answer'
+              rows={4}
+              placeholder='What a good answer covers. Shown to your team next to each candidate’s answer, never to candidates.'
+              value={draft.referenceAnswer}
+              onChange={(e) => {
+                const referenceAnswer = e.target.value;
+                setDraft((d) => ({ ...d, referenceAnswer }));
+              }}
+            />
           </div>
-          <Button
-            type='button'
-            variant='secondary'
-            icon={RiAddLine}
-            onClick={addTestCase}
-            disabled={!signatureIsSet}
-          >
-            Add case
-          </Button>
-        </div>
-
-        {casesToReview > 0 && (
-          <div className='flex items-start gap-2 px-3 py-2 mt-4 rounded border border-red-200 bg-red-50 text-sm text-red-800'>
-            <RiAlertLine className='size-4 mt-0.5 shrink-0' />
-            <p>
-              The signature changed, so {pluralize(casesToReview, 'test case')} got default values
-              for the parts that changed. Open {casesToReview === 1 ? 'it' : 'each one'} to set the
-              right values.
-            </p>
-          </div>
-        )}
-
-        <div className='mt-4'>
-          {!signatureIsSet ? (
-            <MutedPlaceholder>
-              Define the function signature first. Test cases need typed args.
-            </MutedPlaceholder>
-          ) : draft.testCases.length === 0 ? (
-            <MutedPlaceholder>No test cases yet. Add one to validate solutions.</MutedPlaceholder>
-          ) : (
-            <div className='space-y-2'>
-              {draft.testCases.map((tc, i) => (
-                <TestCaseRow
-                  key={tc.key}
-                  index={i}
-                  testCase={tc}
-                  signature={draft.signature}
-                  isExpanded={expandedKey === tc.key}
-                  onExpand={() => setExpandedKey(tc.key)}
-                  onCollapse={() => setExpandedKey(null)}
-                  onDone={(values) => {
-                    updateTestCase(tc.key, values);
-                    setExpandedKey(null);
-                  }}
-                  onDelete={() => {
-                    removeTestCase(tc.key);
-                    if (expandedKey === tc.key) setExpandedKey(null);
-                  }}
-                />
-              ))}
-            </div>
-          )}
         </div>
       </section>
+
+      {draft.kind === 'code' && (
+        <>
+          <Divider />
+
+          {/* Function signature section */}
+          <section>
+            <div>
+              <SmallHeader>Function signature</SmallHeader>
+              <MutedText>
+                Declare the function the candidate writes. We use this to generate per-language
+                starter code and to type-check the test case args. Leave the name empty to give
+                candidates a blank editor.
+              </MutedText>
+            </div>
+
+            <div className='mt-4'>
+              <SignatureEditor
+                signature={draft.signature}
+                onChange={setSignature}
+                starterOverrides={draft.starterOverrides}
+                onStarterOverridesChange={(starterOverrides) =>
+                  setDraft((d) => ({ ...d, starterOverrides }))
+                }
+              />
+            </div>
+          </section>
+
+          <Divider />
+
+          {/* Test cases section */}
+          <section className='pb-12'>
+            <div className='flex items-start justify-between gap-4'>
+              <div>
+                <SmallHeader>Test cases</SmallHeader>
+                <MutedText>
+                  We call your function with each test case's args and compare the return value to
+                  the expected return. Hidden cases run on submit but stay invisible to candidates.
+                </MutedText>
+              </div>
+              <Button
+                type='button'
+                variant='secondary'
+                icon={RiAddLine}
+                onClick={addTestCase}
+                disabled={!signatureIsSet}
+              >
+                Add case
+              </Button>
+            </div>
+
+            {casesToReview > 0 && (
+              <div className='flex items-start gap-2 px-3 py-2 mt-4 rounded border border-red-200 bg-red-50 text-sm text-red-800'>
+                <RiAlertLine className='size-4 mt-0.5 shrink-0' />
+                <p>
+                  The signature changed, so {pluralize(casesToReview, 'test case')} got default
+                  values for the parts that changed. Open {casesToReview === 1 ? 'it' : 'each one'}{' '}
+                  to set the right values.
+                </p>
+              </div>
+            )}
+
+            <div className='mt-4'>
+              {draft.testCases.length === 0 ? (
+                <MutedPlaceholder>
+                  No test cases, so you'll score each answer by hand.
+                  {signatureIsSet
+                    ? ' Add one to grade answers automatically.'
+                    : ' To grade automatically, give the function a name, then add test cases.'}
+                </MutedPlaceholder>
+              ) : (
+                <div className='space-y-2'>
+                  {draft.testCases.map((tc, i) => (
+                    <TestCaseRow
+                      key={tc.key}
+                      index={i}
+                      testCase={tc}
+                      signature={draft.signature}
+                      isExpanded={expandedKey === tc.key}
+                      onExpand={() => setExpandedKey(tc.key)}
+                      onCollapse={() => setExpandedKey(null)}
+                      onDone={(values) => {
+                        updateTestCase(tc.key, values);
+                        setExpandedKey(null);
+                      }}
+                      onDelete={() => {
+                        removeTestCase(tc.key);
+                        if (expandedKey === tc.key) setExpandedKey(null);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </>
+      )}
 
       <Dialog open={reviewPromptOpen} onOpenChange={setReviewPromptOpen}>
         <DialogContent className='sm:max-w-md'>
@@ -592,6 +656,19 @@ export const QuestionEditor = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDeleteDialog
+        open={confirmWrittenOpen}
+        onOpenChange={setConfirmWrittenOpen}
+        onConfirm={() => {
+          setConfirmWrittenOpen(false);
+          setExpandedKey(null);
+          setDraft((d) => ({ ...d, kind: 'written', testCases: [] }));
+        }}
+        title='Remove the test cases?'
+        description={`Written answers are scored by hand, so this question's ${pluralize(draft.testCases.length, 'test case')} will be removed when you save.`}
+        confirmLabel='Remove tests'
+      />
 
       <ConfirmDeleteDialog
         open={blocker.status === 'blocked'}

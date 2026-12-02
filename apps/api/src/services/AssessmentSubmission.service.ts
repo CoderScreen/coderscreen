@@ -14,6 +14,7 @@ import { member, organization, user } from '@coderscreen/db/user.db';
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   getTableColumns,
@@ -562,10 +563,12 @@ export class AssessmentSubmissionService {
         : [];
 
     const candidateMap = new Map(candidates.map((c) => [c.id, c]));
+    const awaiting = await this.awaitingGradeCounts(submissions.map((s) => s.id));
 
     return submissions.map((s) => ({
       ...s,
       candidate: candidateMap.get(s.candidateId) ?? null,
+      awaitingGradeCount: awaiting.get(s.id) ?? 0,
     }));
   }
 
@@ -675,9 +678,14 @@ export class AssessmentSubmissionService {
     // graded attempt the candidate actually submitted) enriched with the test
     // case definitions, falling back to the draft (their latest editor code) if
     // they never submitted.
+    const handGraded = await this.handGradedIds(links.map((l) => l.question));
+
     const questions = perQuestion.map(({ link: l, best, draft, final }) => {
       const aqId = l.link.id;
       const chosen = best ?? draft;
+      // What the answer was scored by when the attempt ended, else what the
+      // question uses now.
+      const byHand = best ? best.handGraded : handGraded.has(l.question.id);
 
       // Per-test results, enriched with the test case definition (label, args,
       // expected) so reviewers can see the inputs behind each pass/fail.
@@ -724,6 +732,10 @@ export class AssessmentSubmissionService {
       return {
         assessmentQuestionId: aqId,
         title: l.question.title,
+        kind: l.question.kind,
+        gradedBy: byHand ? ('hand' as const) : ('tests' as const),
+        referenceAnswer: l.question.referenceAnswer,
+        awaitingGrade: !!best?.handGraded && best.score === null,
         position: l.link.position,
         points: l.link.points,
         isArchived: l.link.archivedAt !== null,
@@ -744,12 +756,14 @@ export class AssessmentSubmissionService {
       };
     });
 
+    const visibleQuestions = questions.filter((q) => !q.isArchived || q.status !== 'not_attempted');
     return {
       ...submission,
       candidate,
+      awaitingGradeCount: visibleQuestions.filter((q) => q.awaitingGrade).length,
       // Removed questions stay visible where the candidate actually worked on
       // them; untouched ones are just noise.
-      questions: questions.filter((q) => !q.isArchived || q.status !== 'not_attempted'),
+      questions: visibleQuestions,
     };
   }
 
@@ -925,7 +939,7 @@ export class AssessmentSubmissionService {
           eq(questionSubmissionTable.isDraft, false)
         )
       )
-      .orderBy(desc(questionSubmissionTable.score));
+      .orderBy(sql`${questionSubmissionTable.score} desc nulls last`);
 
     const bestByQuestionId = new Map<string, (typeof nonDraftSubmissions)[number]>();
     for (const qs of nonDraftSubmissions) {
@@ -952,6 +966,51 @@ export class AssessmentSubmissionService {
       totalScore: Math.round(weightedTotal),
       maxScore: weightedMax,
     };
+  }
+
+  /** Library question ids graded by a reviewer: written ones, and code ones with no tests. */
+  private async handGradedIds(questions: { id: string; kind: string }[]): Promise<Set<string>> {
+    const codeIds = questions.filter((q) => q.kind === 'code').map((q) => q.id);
+    const withTests =
+      codeIds.length > 0
+        ? await this.db
+            .selectDistinct({ id: questionLibraryTestCaseTable.questionId })
+            .from(questionLibraryTestCaseTable)
+            .where(
+              inArray(questionLibraryTestCaseTable.questionId, codeIds as Id<'questionLibrary'>[])
+            )
+            .then((rows) => new Set(rows.map((r) => r.id as string)))
+        : new Set<string>();
+    return new Set(questions.filter((q) => !withTests.has(q.id)).map((q) => q.id));
+  }
+
+  /** How many answers in each attempt are still waiting for a reviewer's score. */
+  async awaitingGradeCounts(submissionIds: string[]): Promise<Map<string, number>> {
+    if (submissionIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({ submissionId: questionSubmissionTable.submissionId, n: count() })
+      .from(questionSubmissionTable)
+      .where(
+        and(
+          inArray(
+            questionSubmissionTable.submissionId,
+            submissionIds as Id<'assessmentSubmission'>[]
+          ),
+          eq(questionSubmissionTable.handGraded, true),
+          isNull(questionSubmissionTable.score)
+        )
+      )
+      .groupBy(questionSubmissionTable.submissionId);
+    return new Map(rows.map((r) => [r.submissionId as string, Number(r.n)]));
+  }
+
+  private async assertHasTests(libraryQuestion: { id: string; kind: string }) {
+    const hand = await this.handGradedIds([libraryQuestion]);
+    if (hand.has(libraryQuestion.id)) {
+      throw new HTTPException(400, {
+        message: 'This question is graded by the hiring team, so there are no tests to run',
+      });
+    }
   }
 
   /**
@@ -1071,6 +1130,8 @@ export class AssessmentSubmissionService {
       testCasesByQuestionId.set(tc.questionId, existing);
     }
 
+    const handGraded = await this.handGradedIds(rows.map((r) => r.question));
+
     const questionsWithData = [];
     for (const r of rows) {
       // Only visible test cases for candidate
@@ -1104,6 +1165,9 @@ export class AssessmentSubmissionService {
         questionId: r.question.id,
         position: r.link.position,
         title: r.question.title,
+        kind: r.question.kind,
+        // Hand-graded questions have nothing to run; the team scores the answer.
+        gradedBy: handGraded.has(r.question.id) ? ('hand' as const) : ('tests' as const),
         description: r.question.description,
         functionName: r.question.functionName,
         parameters: r.question.parameters,
@@ -1191,10 +1255,33 @@ export class AssessmentSubmissionService {
       throw new HTTPException(400, { message: 'This invite has expired' });
     }
 
-    if (!assessment.allowedLanguages.includes(params.selectedLanguage)) {
-      throw new HTTPException(400, {
-        message: 'Selected language is not allowed for this assessment',
-      });
+    if (params.selectedLanguage) {
+      if (!assessment.allowedLanguages.includes(params.selectedLanguage)) {
+        throw new HTTPException(400, {
+          message: 'Selected language is not allowed for this assessment',
+        });
+      }
+    } else {
+      // Only assessments made entirely of written questions can skip it.
+      const hasCode = await this.db
+        .select({ id: assessmentQuestionTable.id })
+        .from(assessmentQuestionTable)
+        .innerJoin(
+          questionLibraryTable,
+          eq(assessmentQuestionTable.questionId, questionLibraryTable.id)
+        )
+        .where(
+          and(
+            eq(assessmentQuestionTable.assessmentId, assessment.id),
+            isNull(assessmentQuestionTable.archivedAt),
+            eq(questionLibraryTable.kind, 'code')
+          )
+        )
+        .limit(1)
+        .then((r) => r.length > 0);
+      if (hasCode) {
+        throw new HTTPException(400, { message: 'Choose a language to start' });
+      }
     }
 
     const now = new Date();
@@ -1207,7 +1294,7 @@ export class AssessmentSubmissionService {
       .update(assessmentSubmissionTable)
       .set({
         status: 'in_progress',
-        selectedLanguage: params.selectedLanguage,
+        selectedLanguage: params.selectedLanguage ?? null,
         startedAt,
         expiresAt,
         updatedAt: startedAt,
@@ -1310,6 +1397,8 @@ export class AssessmentSubmissionService {
     if (!submission.selectedLanguage) {
       throw new HTTPException(400, { message: 'No language selected' });
     }
+
+    await this.assertHasTests(await this.resolveLibraryQuestion(params.questionId));
 
     const {
       questionSubmission: newQuestionSubmission,
@@ -1524,23 +1613,54 @@ export class AssessmentSubmissionService {
     if (!submission || submission.gradedAt) return;
     if (!['submitted', 'expired'].includes(submission.status)) return;
 
-    if (submission.selectedLanguage) {
-      const questions = await this.db
-        .select({ id: assessmentQuestionTable.id })
-        .from(assessmentQuestionTable)
-        .where(
-          and(
-            eq(assessmentQuestionTable.assessmentId, submission.assessmentId as Id<'assessment'>),
-            isNull(assessmentQuestionTable.archivedAt)
-          )
-        );
-      const rows = await this.db
-        .select()
-        .from(questionSubmissionTable)
-        .where(eq(questionSubmissionTable.submissionId, submissionId));
+    const links = await this.db
+      .select({ link: assessmentQuestionTable, question: questionLibraryTable })
+      .from(assessmentQuestionTable)
+      .innerJoin(
+        questionLibraryTable,
+        eq(assessmentQuestionTable.questionId, questionLibraryTable.id)
+      )
+      .where(
+        and(
+          eq(assessmentQuestionTable.assessmentId, submission.assessmentId as Id<'assessment'>),
+          isNull(assessmentQuestionTable.archivedAt)
+        )
+      );
+    const rows = await this.db
+      .select()
+      .from(questionSubmissionTable)
+      .where(eq(questionSubmissionTable.submissionId, submissionId));
+    const handGraded = await this.handGradedIds(links.map((l) => l.question));
 
-      for (const q of questions) {
-        const forQuestion = rows.filter((r) => r.questionId === q.id);
+    // Answers graded by hand wait for a reviewer: store them with no score yet,
+    // out of the question's points. Blank answers just score 0.
+    for (const { link, question } of links) {
+      if (!handGraded.has(question.id)) continue;
+      const forQuestion = rows.filter((r) => r.questionId === link.id);
+      const answer = forQuestion.find((r) => r.isDraft)?.code ?? '';
+      if (!answer.trim() || forQuestion.some((r) => r.handGraded)) continue;
+      const now = new Date().toISOString();
+      await this.db.insert(questionSubmissionTable).values({
+        id: generateId('questionSubmission'),
+        createdAt: now,
+        updatedAt: now,
+        submissionId,
+        questionId: link.id,
+        organizationId: submission.organizationId,
+        code: answer,
+        language: question.kind === 'code' ? submission.selectedLanguage : null,
+        isDraft: false,
+        isFinal: true,
+        handGraded: true,
+        score: null,
+        maxScore: link.points,
+      });
+    }
+
+    if (submission.selectedLanguage) {
+      for (const { link, question } of links) {
+        if (handGraded.has(question.id)) continue;
+        const forQuestion = rows.filter((r) => r.questionId === link.id);
         const draft = forQuestion.find((r) => r.isDraft);
         const code = draft?.code ?? '';
         if (!code.trim()) continue;
@@ -1548,7 +1668,7 @@ export class AssessmentSubmissionService {
           (r) => !r.isDraft && r.code === code && r.language === submission.selectedLanguage
         );
         if (alreadyGraded) continue;
-        await this.gradeAndRecord(submission, q.id as Id<'assessmentQuestion'>, code, {
+        await this.gradeAndRecord(submission, link.id as Id<'assessmentQuestion'>, code, {
           isFinal: true,
         });
       }
@@ -1713,6 +1833,7 @@ export class AssessmentSubmissionService {
 
     // Resolve assessmentQuestion → library question (includes signature)
     const libraryQuestion = await this.resolveLibraryQuestion(params.questionId);
+    await this.assertHasTests(libraryQuestion);
 
     // Get visible test cases from library
     const testCases = await this.db
@@ -1857,6 +1978,11 @@ export class AssessmentSubmissionService {
             .where(eq(member.organizationId, submission.organizationId))
         : [];
 
+      const awaitingGradeCount =
+        recipients.length > 0
+          ? ((await this.awaitingGradeCounts([submission.id])).get(submission.id) ?? 0)
+          : 0;
+
       for (const r of recipients) {
         sends.push(
           resendService
@@ -1871,6 +1997,7 @@ export class AssessmentSubmissionService {
                 submission.submittedAt ?? submission.expiresAt ?? new Date().toISOString(),
               view_link: viewLink,
               ended_by: endedBy,
+              awaiting_grade_count: awaitingGradeCount,
             })
             .catch((err) => {
               console.error('Failed to send assessment submission email', {

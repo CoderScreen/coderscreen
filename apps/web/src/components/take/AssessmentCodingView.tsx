@@ -1,4 +1,6 @@
 import type { Parameter, TypeString } from '@coderscreen/common/types';
+import { Textarea } from '@coderscreen/ui/textarea';
+import { RiCheckLine, RiUserLine } from '@remixicon/react';
 import { useCallback, useState } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { useTakeAssessment } from '@/contexts/TakeAssessmentContext';
@@ -34,6 +36,8 @@ interface AssessmentCodingViewProps {
     functionName: string;
     parameters: Parameter[];
     returnType: TypeString;
+    kind?: 'code' | 'written';
+    gradedBy?: 'tests' | 'hand';
     testCases?: {
       id: string;
       label?: string;
@@ -45,7 +49,8 @@ interface AssessmentCodingViewProps {
 }
 
 export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) => {
-  const { assessment, getCode, setCode, subId, token } = useTakeAssessment();
+  const { assessment, getCode, setCode, subId, token, isSaving, organizationName } =
+    useTakeAssessment();
   const { runTests, isRunning } = useRunTests(subId, token);
   const { submitCode, isSubmitting } = useSubmitCode(subId, token);
   const { history } = useSubmissionHistory(subId, token, question.id);
@@ -127,7 +132,7 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
 
   return (
     <div className='h-screen flex flex-col bg-gray-100'>
-      <AssessmentHeader mode='coding' />
+      <AssessmentHeader mode='coding' gradedByHand={question.gradedBy === 'hand'} />
 
       <div className='flex-1 min-h-0 p-2'>
         <PanelGroup direction='horizontal'>
@@ -140,38 +145,77 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
 
           <PanelResizeHandle className='w-2 cursor-col-resize' />
 
-          {/* Right: Editor + Test/Results */}
+          {/* Right: the answer. Written answers get a text box; code that the
+              team grades by hand gets the editor with nothing to run. */}
           <Panel defaultSize={60} minSize={30}>
-            <PanelGroup direction='vertical'>
-              {/* Top: Code Editor */}
-              <Panel defaultSize={70} minSize={30}>
-                <div className='h-full bg-white rounded-lg overflow-hidden border border-gray-200'>
+            {question.kind === 'written' ? (
+              <div className='h-full flex flex-col bg-white rounded-lg overflow-hidden border border-gray-200'>
+                <Textarea
+                  aria-label='Your answer'
+                  placeholder='Write your answer here.'
+                  className='flex-1 resize-none border-none rounded-none shadow-none focus:ring-0 p-4'
+                  value={getCode(question.id)}
+                  onChange={(e) => setCode(question.id, e.target.value)}
+                />
+                <HandGradedNote isSaving={isSaving} reviewer={organizationName} />
+              </div>
+            ) : question.gradedBy === 'hand' ? (
+              <div className='h-full flex flex-col bg-white rounded-lg overflow-hidden border border-gray-200'>
+                <div className='flex-1 min-h-0'>
                   <CodeEditorPanel question={question} />
                 </div>
-              </Panel>
+                <HandGradedNote isSaving={isSaving} reviewer={organizationName} />
+              </div>
+            ) : (
+              <PanelGroup direction='vertical'>
+                {/* Top: Code Editor */}
+                <Panel defaultSize={70} minSize={30}>
+                  <div className='h-full bg-white rounded-lg overflow-hidden border border-gray-200'>
+                    <CodeEditorPanel question={question} />
+                  </div>
+                </Panel>
 
-              <PanelResizeHandle className='h-2 cursor-row-resize' />
+                <PanelResizeHandle className='h-2 cursor-row-resize' />
 
-              {/* Bottom: Test Cases + Results (tabbed) */}
-              <Panel defaultSize={30} minSize={15}>
-                <div className='h-full bg-white rounded-lg overflow-hidden border border-gray-200'>
-                  <TestResultsPanel
-                    testCases={testCases}
-                    functionName={question.functionName}
-                    results={testResults}
-                    isRunning={isRunning}
-                    onRunTests={handleRunTests}
-                    onSubmitCode={handleSubmitCode}
-                    isSubmitting={isSubmitting}
-                    history={history}
-                    onRestoreCode={handleRestoreCode}
-                  />
-                </div>
-              </Panel>
-            </PanelGroup>
+                {/* Bottom: Test Cases + Results (tabbed) */}
+                <Panel defaultSize={30} minSize={15}>
+                  <div className='h-full bg-white rounded-lg overflow-hidden border border-gray-200'>
+                    <TestResultsPanel
+                      testCases={testCases}
+                      functionName={question.functionName}
+                      results={testResults}
+                      isRunning={isRunning}
+                      onRunTests={handleRunTests}
+                      onSubmitCode={handleSubmitCode}
+                      isSubmitting={isSubmitting}
+                      history={history}
+                      onRestoreCode={handleRestoreCode}
+                    />
+                  </div>
+                </Panel>
+              </PanelGroup>
+            )}
           </Panel>
         </PanelGroup>
       </div>
     </div>
   );
 };
+
+const HandGradedNote = ({ isSaving, reviewer }: { isSaving: boolean; reviewer: string | null }) => (
+  <div className='flex items-center justify-between gap-3 border-t border-gray-200 px-4 py-2.5 text-sm text-gray-500'>
+    <span className='flex items-center gap-1.5'>
+      <RiUserLine className='size-4' />
+      {reviewer ?? 'The hiring team'} reviews this answer. There are no tests to run.
+    </span>
+    <span className='flex items-center gap-1 shrink-0'>
+      {isSaving ? (
+        'Saving…'
+      ) : (
+        <>
+          <RiCheckLine className='size-4' /> Saved as you type
+        </>
+      )}
+    </span>
+  </div>
+);

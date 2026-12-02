@@ -41,6 +41,7 @@ export const useQuestionLibrary = () => {
 export interface QuestionTemplate {
   id: string;
   title: string;
+  kind: 'code' | 'written';
   description: Record<string, unknown>;
   functionName: string;
   parameters: { name: string; type: string }[];

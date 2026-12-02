@@ -21,6 +21,8 @@ export interface ReviewableSubmission {
   totalScore: number | null;
   maxScore: number | null;
   isArchived?: boolean;
+  /** Answers graded by hand that nobody has scored yet. */
+  awaitingGradeCount?: number;
 }
 
 export type ReviewState =
@@ -145,5 +147,8 @@ export const ReviewStateBadge = ({ sub }: { sub: ReviewableSubmission }) => {
 export const formatScore = (sub: ReviewableSubmission) => {
   const ended = sub.status === 'submitted' || sub.status === 'expired';
   if (ended && sub.gradedAt === null) return 'Grading…';
-  return sub.totalScore != null && sub.maxScore != null ? `${sub.totalScore}/${sub.maxScore}` : '-';
+  if (sub.totalScore == null || sub.maxScore == null) return '-';
+  const score = `${sub.totalScore}/${sub.maxScore}`;
+  const awaiting = sub.awaitingGradeCount ?? 0;
+  return awaiting > 0 ? `${score} so far · ${awaiting} to grade` : score;
 };

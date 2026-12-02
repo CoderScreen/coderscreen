@@ -63,6 +63,10 @@ interface QuestionDetail {
   assessmentQuestionId: string;
   questionSubmissionId: string | null;
   title: string;
+  kind?: 'code' | 'written';
+  gradedBy?: 'tests' | 'hand';
+  referenceAnswer?: string | null;
+  awaitingGrade?: boolean;
   position: number;
   points: number;
   isArchived: boolean;
@@ -148,6 +152,15 @@ export const SubmissionDetailView = ({
             <div className='mt-4 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700'>
               Grading the candidate's final code. The score updates here when it's done, usually
               within a minute.
+            </div>
+          )}
+          {(sub.awaitingGradeCount ?? 0) > 0 && (
+            <div className='mt-4 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800'>
+              {sub.awaitingGradeCount === 1
+                ? '1 answer is graded by hand and needs your score.'
+                : `${sub.awaitingGradeCount} answers are graded by hand and need your score.`}{' '}
+              Read {sub.awaitingGradeCount === 1 ? 'it' : 'them'} below, then score{' '}
+              {sub.awaitingGradeCount === 1 ? 'it' : 'them'} in the review panel.
             </div>
           )}
           {sub.gradingError && (
@@ -238,6 +251,9 @@ const SubmissionPager = ({
   );
 };
 
+// Unscored hand-graded answers start empty rather than at 0.
+const scoreText = (q: QuestionDetail) => (q.score == null ? '' : String(q.score));
+
 const ReviewPanel = ({ assessmentId, sub }: { assessmentId: string; sub: SubmissionDetail }) => {
   const { gradeSubmission, isLoading } = useGradeSubmission(assessmentId);
   const ended = attemptEnded(sub);
@@ -251,9 +267,11 @@ const ReviewPanel = ({ assessmentId, sub }: { assessmentId: string; sub: Submiss
     (sub.decision as 'advance' | 'reject' | null) ?? null
   );
   const initialScores = useMemo(
-    () => Object.fromEntries(scorable.map((q) => [q.questionSubmissionId, String(q.score ?? 0)])),
+    () => Object.fromEntries(scorable.map((q) => [q.questionSubmissionId, scoreText(q)])),
     [scorable]
   );
+  const handScored = scorable.filter((q) => q.gradedBy === 'hand');
+  const testScored = scorable.filter((q) => q.gradedBy !== 'hand');
   const [scores, setScores] = useState<Record<string, string>>(initialScores);
 
   // Saving refetches the submission; keep the form in step with what's stored.
@@ -264,7 +282,10 @@ const ReviewPanel = ({ assessmentId, sub }: { assessmentId: string; sub: Submiss
   useEffect(() => setScores(initialScores), [initialScores]);
 
   const changedScores = scorable
-    .filter((q) => scores[q.questionSubmissionId as string] !== String(q.score ?? 0))
+    .filter((q) => {
+      const value = scores[q.questionSubmissionId as string] ?? '';
+      return value.trim() !== '' && value !== scoreText(q);
+    })
     .map((q) => ({
       questionSubmissionId: q.questionSubmissionId as string,
       score: Number(scores[q.questionSubmissionId as string]),
@@ -340,35 +361,29 @@ const ReviewPanel = ({ assessmentId, sub }: { assessmentId: string; sub: Submiss
         />
       </div>
 
-      {ended && scorable.length > 0 && (
-        <div>
-          <MutedText className='text-xs mb-1.5 block'>
-            Adjust test scores (for example, to give credit a test case missed)
-          </MutedText>
-          <div className='space-y-2'>
-            {scorable.map((q) => {
-              const id = q.questionSubmissionId as string;
-              return (
-                <div key={id} className='flex items-center gap-3'>
-                  <span className='text-sm text-gray-900 flex-1 truncate'>{q.title}</span>
-                  <Input
-                    type='number'
-                    min={0}
-                    max={q.maxScore ?? undefined}
-                    value={scores[id] ?? ''}
-                    onChange={(e) => setScores((prev) => ({ ...prev, [id]: e.target.value }))}
-                    className='w-20'
-                  />
-                  <MutedText className='text-sm w-24'>of {q.maxScore} tests</MutedText>
-                </div>
-              );
-            })}
-          </div>
-          {scoreError && (
-            <div className='text-xs text-red-600 mt-1.5'>
-              Scores must be whole numbers from 0 to {scoreError.maxScore}.
-            </div>
-          )}
+      {ended && handScored.length > 0 && (
+        <ScoreInputs
+          label='Score answers graded by hand'
+          questions={handScored}
+          scores={scores}
+          setScores={setScores}
+          unit='points'
+        />
+      )}
+
+      {ended && testScored.length > 0 && (
+        <ScoreInputs
+          label='Adjust test scores (for example, to give credit a test case missed)'
+          questions={testScored}
+          scores={scores}
+          setScores={setScores}
+          unit='tests'
+        />
+      )}
+
+      {scoreError && (
+        <div className='text-xs text-red-600'>
+          Scores must be whole numbers from 0 to {scoreError.maxScore}.
         </div>
       )}
 
@@ -380,6 +395,53 @@ const ReviewPanel = ({ assessmentId, sub }: { assessmentId: string; sub: Submiss
     </div>
   );
 };
+
+const ScoreInputs = ({
+  label,
+  questions,
+  scores,
+  setScores,
+  unit,
+}: {
+  label: string;
+  questions: QuestionDetail[];
+  scores: Record<string, string>;
+  setScores: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  unit: 'points' | 'tests';
+}) => (
+  <div>
+    <MutedText className='text-xs mb-1.5 block'>{label}</MutedText>
+    <div className='space-y-2'>
+      {questions.map((q) => {
+        const id = q.questionSubmissionId as string;
+        return (
+          <div key={id} className='flex items-center gap-3'>
+            <span className='text-sm text-gray-900 flex-1 truncate'>
+              {q.title}
+              {q.awaitingGrade && (
+                <Badge variant='default' className='ml-2'>
+                  Needs a score
+                </Badge>
+              )}
+            </span>
+            <Input
+              type='number'
+              min={0}
+              max={q.maxScore ?? undefined}
+              placeholder='—'
+              value={scores[id] ?? ''}
+              onChange={(e) => setScores((prev) => ({ ...prev, [id]: e.target.value }))}
+              className='w-20'
+            />
+            <MutedText className='text-sm w-24'>
+              of {q.maxScore} {unit}
+            </MutedText>
+          </div>
+        );
+      })}
+    </div>
+  </div>
+);
 
 const FAILURE_LABELS: Record<string, string> = {
   compile: 'Compile error',
@@ -405,12 +467,17 @@ const QuestionResult = ({ question, index }: { question: QuestionDetail; index: 
   const total = testCaseResults.length;
   const [showFinal, setShowFinal] = useState(false);
 
-  const codeLabel =
-    status === 'draft'
-      ? 'Latest code (not graded)'
-      : scoredFromFinalCode
-        ? 'Final code (graded automatically when the attempt ended)'
-        : `Best submitted answer${scoredAnswerAt ? `, ${formatDatetime(scoredAnswerAt)}` : ''}`;
+  const written = question.kind === 'written';
+  const byHand = question.gradedBy === 'hand';
+  const codeLabel = written
+    ? 'Their answer'
+    : byHand
+      ? 'Their code (no tests: you score it)'
+      : status === 'draft'
+        ? 'Latest code (not graded)'
+        : scoredFromFinalCode
+          ? 'Final code (graded automatically when the attempt ended)'
+          : `Best submitted answer${scoredAnswerAt ? `, ${formatDatetime(scoredAnswerAt)}` : ''}`;
 
   return (
     <div className='border border-gray-200 rounded-lg overflow-hidden'>
@@ -426,15 +493,21 @@ const QuestionResult = ({ question, index }: { question: QuestionDetail; index: 
           )}
         </div>
         <div className='flex items-center gap-3 text-sm'>
-          {language && (
+          {language && !written && (
             <span className='text-gray-500'>
               {LANGUAGE_LABELS[language as keyof typeof LANGUAGE_LABELS] ?? language}
             </span>
           )}
-          {score != null && maxScore != null && (
-            <span className='font-medium text-gray-900'>
-              {score}/{maxScore}
-            </span>
+          {question.awaitingGrade ? (
+            <Badge variant='default'>Needs a score</Badge>
+          ) : (
+            score != null &&
+            maxScore != null && (
+              <span className='font-medium text-gray-900'>
+                {score}/{maxScore}
+                {byHand ? ' pts' : ''}
+              </span>
+            )
           )}
         </div>
       </div>
@@ -447,14 +520,31 @@ const QuestionResult = ({ question, index }: { question: QuestionDetail; index: 
         <div className='p-4 space-y-4'>
           <div>
             <MutedText className='text-xs mb-1.5 block'>{codeLabel}</MutedText>
-            <CodeEditor
-              value={code}
-              onChange={() => {}}
-              language={language ?? undefined}
-              readOnly
-              className='[&_.cm-editor]:h-auto'
-            />
+            {written ? (
+              <div className='rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 whitespace-pre-wrap'>
+                {code}
+              </div>
+            ) : (
+              <CodeEditor
+                value={code}
+                onChange={() => {}}
+                language={language ?? undefined}
+                readOnly
+                className='[&_.cm-editor]:h-auto'
+              />
+            )}
           </div>
+
+          {question.referenceAnswer && (
+            <div className='rounded-lg border border-gray-200 bg-gray-50 px-3 py-2'>
+              <MutedText className='text-xs mb-1 block'>
+                Reference answer (only your team sees this)
+              </MutedText>
+              <div className='text-sm text-gray-700 whitespace-pre-wrap'>
+                {question.referenceAnswer}
+              </div>
+            </div>
+          )}
 
           {finalCode && (
             <div className='rounded-lg border border-gray-200 bg-gray-50 px-3 py-2'>
