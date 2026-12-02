@@ -63,7 +63,8 @@ async function main() {
   const contacts = users
     .filter((u) => {
       const key = u.email.trim().toLowerCase();
-      if (!key || seen.has(key)) return false;
+      // `.invalid` can never receive mail; the production canary user uses it.
+      if (!key || key.endsWith('.invalid') || seen.has(key)) return false;
       seen.add(key);
       return true;
     })

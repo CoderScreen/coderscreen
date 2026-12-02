@@ -4,6 +4,8 @@ export interface ReportContext {
   tags?: Record<string, string>;
   extra?: Record<string, unknown>;
   level?: Sentry.SeverityLevel;
+  /** Groups events into one issue regardless of the error message. */
+  fingerprint?: string[];
 }
 
 /**
@@ -16,6 +18,7 @@ export function reportError(err: unknown, context: ReportContext = {}): void {
     tags: context.tags,
     extra: context.extra,
     level: context.level,
+    fingerprint: context.fingerprint,
   });
 }
 

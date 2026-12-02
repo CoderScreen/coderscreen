@@ -577,6 +577,19 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
     await this.fileSyncService.syncAllFiles();
   }
 
+  /**
+   * The document's state, and a way to apply an edit to it, the same two steps
+   * a browser takes over the websocket sync protocol. Used by the production
+   * canary (src/canary/room.ts), which edits a room the way a person would.
+   */
+  async encodeState(): Promise<Uint8Array> {
+    return Y.encodeStateAsUpdate(this.document);
+  }
+
+  async applyUpdate(update: Uint8Array): Promise<void> {
+    Y.applyUpdate(this.document, update);
+  }
+
   async handleStatusUpdate(status: RoomEntity['status']) {
     this.document.transact(() => {
       const statusText = this.document.getText('status');

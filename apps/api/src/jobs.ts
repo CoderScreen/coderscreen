@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { runCanaries } from '@/canary';
 import type { AppContext } from '@/index';
 import { reportError } from '@/lib/report';
 import { appFactoryMiddleware } from '@/services/AppFactory';
@@ -26,6 +27,10 @@ const jobsApp = new Hono<AppContext>()
       return ctx.body(null, 500);
     }
     return ctx.body(null, 204);
+  })
+  .post('/canaries', async (ctx) => {
+    const failed = await runCanaries(ctx);
+    return ctx.json({ failed }, failed.length > 0 ? 500 : 200);
   })
   .post('/final-grading', async (ctx) => {
     const { submissionId, giveUp } = await ctx.req.json<{
@@ -56,7 +61,20 @@ const call = (path: string, env: Env, ctx: ExecutionContext, body?: unknown) =>
     ctx
   );
 
-export async function runScheduled(env: Env, ctx: ExecutionContext) {
+// Must match the crons in wrangler.jsonc.
+export const CANARY_CRON = '*/30 * * * *';
+
+/** Runs the production checks; returns the names of the ones that failed. */
+export async function runCanaryChecks(env: Env, ctx: ExecutionContext): Promise<string[]> {
+  const res = await call('/canaries', env, ctx);
+  return ((await res.json()) as { failed: string[] }).failed;
+}
+
+export async function runScheduled(cron: string, env: Env, ctx: ExecutionContext) {
+  if (cron === CANARY_CRON) {
+    await runCanaryChecks(env, ctx);
+    return;
+  }
   await call('/expire-assessments', env, ctx);
 }
 

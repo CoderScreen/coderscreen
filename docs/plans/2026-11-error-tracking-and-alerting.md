@@ -234,7 +234,8 @@ API:
   - Handler failures capture (tag `webhook:stripe`) and return 500 so Stripe retries.
   - Bad signature stays 400 with a warning-level capture.
 - [x] `/health`: `SELECT 1` through Hyperdrive with a 2 s timeout. Return 200 `ok` or 503, and don't put error details in the body.
-- [x] ~~Canary crons~~ Dropped (Kuba, 2026-11-26): no separate checks that track env vars. The two silent outages now surface through normal requests:
+- [x] ~~Canary crons~~ Dropped (Kuba, 2026-11-26): no separate checks that track env vars.
+  - Revisited 2026-12-02 as production checks that need no env vars: `src/canary` runs the assessment flow (start, sandbox-graded submit, final grading queue) and an interview room (edit, run, end, read the saved copy back from Postgres) every 30 minutes as a dedicated canary org, using the Worker's existing bindings. Failures are plain Sentry errors fingerprinted by check and step, so they alert through the "new or regressed issue" rule. No Sentry cron or uptime monitors. The two silent outages now surface through normal requests:
   - Room DB credentials: room DOs are Sentry-instrumented, so an `onLoad` DB failure becomes an issue on the first room open and bursts into U2.
   - OpenRouter key: `AI.service` now reports every failed reply (tag `feature:ai`), so the first failure is a new issue (T1) and repeats hit U2.
 - [x] User context:
