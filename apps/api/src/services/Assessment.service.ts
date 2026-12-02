@@ -30,7 +30,7 @@ import {
   UpdateTestCaseSchema,
 } from '@/schema/assessment.zod';
 import { AssessmentSubmissionService } from '@/services/AssessmentSubmission.service';
-import { QuestionLibraryService } from '@/services/QuestionLibrary.service';
+import { QuestionLibraryService, replaceTestCases } from '@/services/QuestionLibrary.service';
 import { getQuestionUsage, usageFor } from '@/services/questionUsage';
 
 export class AssessmentService {
@@ -338,54 +338,59 @@ export class AssessmentService {
     const { user, orgId } = getSession(this.ctx);
     await this.assertOwnAssessment(assessmentId);
 
-    // Create library question
-    const libraryQuestion = await this.db
-      .insert(questionLibraryTable)
-      .values({
-        id: generateId('questionLibrary'),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        organizationId: orgId,
-        createdByUserId: user.id,
-        title: values.title,
-        description: values.description,
-        functionName: values.functionName,
-        // zod-validated; cast narrows from `string` to literal types.
-        parameters: values.parameters as Parameter[],
-        returnType: values.returnType as TypeString,
-        starterCode: values.starterCode,
-        timeLimitSeconds: values.timeLimitSeconds ?? null,
-      })
-      .returning()
-      .then((r) => r[0]);
+    return this.db.transaction(async (tx) => {
+      const libraryQuestion = await tx
+        .insert(questionLibraryTable)
+        .values({
+          id: generateId('questionLibrary'),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          organizationId: orgId,
+          createdByUserId: user.id,
+          title: values.title,
+          description: values.description,
+          functionName: values.functionName,
+          // zod-validated; cast narrows from `string` to literal types.
+          parameters: values.parameters as Parameter[],
+          returnType: values.returnType as TypeString,
+          starterCode: values.starterCode,
+          timeLimitSeconds: values.timeLimitSeconds ?? null,
+        })
+        .returning()
+        .then((r) => r[0]);
 
-    // Create link row
-    const link = await this.db
-      .insert(assessmentQuestionTable)
-      .values({
-        id: generateId('assessmentQuestion'),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        assessmentId,
-        organizationId: orgId,
-        questionId: libraryQuestion.id,
-        position: values.position,
-        points: values.points ?? 100,
-      })
-      .returning()
-      .then((r) => r[0]);
+      const savedTestCases = values.testCases
+        ? await replaceTestCases(tx, libraryQuestion.id, libraryQuestion, values.testCases)
+        : undefined;
 
-    // Return flattened shape for API compatibility
-    return {
-      ...link,
-      title: libraryQuestion.title,
-      description: libraryQuestion.description,
-      functionName: libraryQuestion.functionName,
-      parameters: libraryQuestion.parameters,
-      returnType: libraryQuestion.returnType,
-      starterCode: libraryQuestion.starterCode,
-      timeLimitSeconds: libraryQuestion.timeLimitSeconds,
-    };
+      const link = await tx
+        .insert(assessmentQuestionTable)
+        .values({
+          id: generateId('assessmentQuestion'),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          assessmentId,
+          organizationId: orgId,
+          questionId: libraryQuestion.id,
+          position: values.position,
+          points: values.points ?? 100,
+        })
+        .returning()
+        .then((r) => r[0]);
+
+      // Return flattened shape for API compatibility
+      return {
+        ...link,
+        title: libraryQuestion.title,
+        description: libraryQuestion.description,
+        functionName: libraryQuestion.functionName,
+        parameters: libraryQuestion.parameters,
+        returnType: libraryQuestion.returnType,
+        starterCode: libraryQuestion.starterCode,
+        timeLimitSeconds: libraryQuestion.timeLimitSeconds,
+        ...(savedTestCases && { testCases: savedTestCases }),
+      };
+    });
   }
 
   async linkExistingQuestion(
@@ -485,7 +490,6 @@ export class AssessmentService {
   async updateQuestion(questionId: Id<'assessmentQuestion'>, values: UpdateQuestionSchema) {
     const { orgId } = getSession(this.ctx);
 
-    // Get the link row to find library question
     const link = await this.db
       .select()
       .from(assessmentQuestionTable)
@@ -500,20 +504,12 @@ export class AssessmentService {
     if (!link) {
       throw new HTTPException(404, { message: 'Question not found' });
     }
+    const libraryQuestionId = link.questionId as Id<'questionLibrary'>;
 
-    // Update link-level fields if changed
     const linkUpdates: Record<string, unknown> = {};
     if (values.position !== undefined) linkUpdates.position = values.position;
     if (values.points !== undefined) linkUpdates.points = values.points;
-    if (Object.keys(linkUpdates).length > 0) {
-      linkUpdates.updatedAt = new Date().toISOString();
-      await this.db
-        .update(assessmentQuestionTable)
-        .set(linkUpdates)
-        .where(eq(assessmentQuestionTable.id, questionId));
-    }
 
-    // Update content fields on library question
     const libraryUpdates: Record<string, unknown> = {};
     if (values.title !== undefined) libraryUpdates.title = values.title;
     if (values.description !== undefined) libraryUpdates.description = values.description;
@@ -526,83 +522,81 @@ export class AssessmentService {
     if (values.timeLimitSeconds !== undefined)
       libraryUpdates.timeLimitSeconds = values.timeLimitSeconds;
 
-    // Detect signature change on the underlying library question. If the
-    // signature has shifted, existing test cases are no longer valid (arg
-    // count / types may not match) — delete them in the same transaction so
-    // we never leave the question in a half-broken state.
-    let libraryQuestion: QuestionLibraryEntity;
-    if (Object.keys(libraryUpdates).length > 0) {
-      libraryUpdates.updatedAt = new Date().toISOString();
-      libraryQuestion = await this.db.transaction(async (tx) => {
-        const current = await tx
-          .select()
-          .from(questionLibraryTable)
-          .where(eq(questionLibraryTable.id, link.questionId as Id<'questionLibrary'>))
-          .then((r) => (r.length > 0 ? r[0] : null));
-        if (!current) {
-          throw new HTTPException(404, { message: 'Library question not found' });
-        }
+    // One transaction, so a save from the editor lands completely or not at all.
+    return this.db.transaction(async (tx) => {
+      if (Object.keys(linkUpdates).length > 0) {
+        linkUpdates.updatedAt = new Date().toISOString();
+        await tx
+          .update(assessmentQuestionTable)
+          .set(linkUpdates)
+          .where(eq(assessmentQuestionTable.id, questionId));
+      }
 
-        const nextSignature = {
-          functionName: values.functionName ?? current.functionName,
-          parameters: (values.parameters ?? current.parameters) as Parameter[],
-          returnType: (values.returnType ?? current.returnType) as TypeString,
-        };
-        if (
-          signatureChangesInvalidateTestCases(
-            {
-              functionName: current.functionName,
-              parameters: current.parameters,
-              returnType: current.returnType,
-            },
-            nextSignature
-          )
-        ) {
-          await tx
-            .delete(questionLibraryTestCaseTable)
-            .where(
-              eq(questionLibraryTestCaseTable.questionId, link.questionId as Id<'questionLibrary'>)
-            );
-        }
-
-        const updated = await tx
-          .update(questionLibraryTable)
-          .set(libraryUpdates)
-          .where(eq(questionLibraryTable.id, link.questionId as Id<'questionLibrary'>))
-          .returning()
-          .then((r) => r[0]);
-        if (!updated) {
-          throw new HTTPException(404, { message: 'Library question not found' });
-        }
-        return updated;
-      });
-    } else {
-      const found = await this.db
+      const current = await tx
         .select()
         .from(questionLibraryTable)
-        .where(eq(questionLibraryTable.id, link.questionId as Id<'questionLibrary'>))
+        .where(eq(questionLibraryTable.id, libraryQuestionId))
+        .then((r) => (r.length > 0 ? r[0] : null));
+      if (!current) {
+        throw new HTTPException(404, { message: 'Library question not found' });
+      }
+
+      const nextSignature = {
+        functionName: values.functionName ?? current.functionName,
+        parameters: (values.parameters ?? current.parameters) as Parameter[],
+        returnType: (values.returnType ?? current.returnType) as TypeString,
+      };
+
+      const savedTestCases = values.testCases
+        ? await replaceTestCases(tx, libraryQuestionId, nextSignature, values.testCases)
+        : undefined;
+      if (
+        !values.testCases &&
+        // Without a replacement list, cases that no longer fit the signature
+        // can't be kept, so they go in the same transaction.
+        signatureChangesInvalidateTestCases(
+          {
+            functionName: current.functionName,
+            parameters: current.parameters,
+            returnType: current.returnType,
+          },
+          nextSignature
+        )
+      ) {
+        await tx
+          .delete(questionLibraryTestCaseTable)
+          .where(eq(questionLibraryTestCaseTable.questionId, libraryQuestionId));
+      }
+
+      let libraryQuestion: QuestionLibraryEntity = current;
+      if (Object.keys(libraryUpdates).length > 0) {
+        libraryUpdates.updatedAt = new Date().toISOString();
+        libraryQuestion = await tx
+          .update(questionLibraryTable)
+          .set(libraryUpdates)
+          .where(eq(questionLibraryTable.id, libraryQuestionId))
+          .returning()
+          .then((r) => r[0]);
+      }
+
+      const updatedLink = await tx
+        .select()
+        .from(assessmentQuestionTable)
+        .where(eq(assessmentQuestionTable.id, questionId))
         .then((r) => r[0]);
-      if (!found) throw new HTTPException(404, { message: 'Library question not found' });
-      libraryQuestion = found;
-    }
 
-    // Re-fetch the link
-    const updatedLink = await this.db
-      .select()
-      .from(assessmentQuestionTable)
-      .where(eq(assessmentQuestionTable.id, questionId))
-      .then((r) => r[0]);
-
-    return {
-      ...updatedLink,
-      title: libraryQuestion.title,
-      description: libraryQuestion.description,
-      functionName: libraryQuestion.functionName,
-      parameters: libraryQuestion.parameters,
-      returnType: libraryQuestion.returnType,
-      starterCode: libraryQuestion.starterCode,
-      timeLimitSeconds: libraryQuestion.timeLimitSeconds,
-    };
+      return {
+        ...updatedLink,
+        title: libraryQuestion.title,
+        description: libraryQuestion.description,
+        functionName: libraryQuestion.functionName,
+        parameters: libraryQuestion.parameters,
+        returnType: libraryQuestion.returnType,
+        starterCode: libraryQuestion.starterCode,
+        timeLimitSeconds: libraryQuestion.timeLimitSeconds,
+        ...(savedTestCases && { testCases: savedTestCases }),
+      };
+    });
   }
 
   /**

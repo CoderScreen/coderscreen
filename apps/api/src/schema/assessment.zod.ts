@@ -1,5 +1,6 @@
 import { idString } from '@coderscreen/common/id';
 import { z } from 'zod';
+import { QuestionTestCasesSchema } from './questionTestCases.zod';
 
 export const AssessmentLanguageSchema = z.enum([
   'typescript',
@@ -95,6 +96,7 @@ export const CreateQuestionSchema = z.object({
   parameters: z.array(ParameterSchema).max(10).optional().default([]),
   returnType: TypeStringSchema,
   starterCode: StarterCodeMapSchema.optional().default({}),
+  testCases: QuestionTestCasesSchema.optional(),
 });
 
 export const UpdateQuestionSchema = z.object({
@@ -107,6 +109,7 @@ export const UpdateQuestionSchema = z.object({
   parameters: z.array(ParameterSchema).max(10).optional(),
   returnType: TypeStringSchema.optional(),
   starterCode: StarterCodeMapSchema.optional(),
+  testCases: QuestionTestCasesSchema.optional(),
 });
 
 export const ReorderQuestionsSchema = z.object({

@@ -1,10 +1,8 @@
 import type {
   CreateQuestionLibrarySchema,
-  CreateQuestionLibraryTestCaseSchema,
   QuestionLibrarySchema,
   QuestionLibraryTestCaseSchema,
   UpdateQuestionLibrarySchema,
-  UpdateQuestionLibraryTestCaseSchema,
 } from '@coderscreen/api/schema/questionLibrary';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { throwApiError } from '@/query/error.query';
@@ -212,105 +210,6 @@ export const useDeleteQuestionLibrary = () => {
 
   return {
     deleteQuestion: mutation.mutateAsync,
-    isLoading: mutation.isPending,
-    ...mutation,
-  };
-};
-
-// ============================================================
-// Test Cases
-// ============================================================
-
-export const useCreateQuestionLibraryTestCase = (questionId: string) => {
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: async (data: CreateQuestionLibraryTestCaseSchema) => {
-      const response = await apiClient.questions[':id']['test-cases'].$post({
-        param: { id: questionId },
-        json: data,
-      });
-      if (!response.ok) {
-        await throwApiError(response);
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['questions', questionId] });
-    },
-    meta: {
-      SUCCESS_MESSAGE: 'Test case added',
-      ERROR_MESSAGE: 'Failed to add test case',
-    },
-  });
-
-  return {
-    createTestCase: mutation.mutateAsync,
-    isLoading: mutation.isPending,
-    ...mutation,
-  };
-};
-
-export const useUpdateQuestionLibraryTestCase = (questionId: string) => {
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: async ({
-      testCaseId,
-      data,
-    }: {
-      testCaseId: string;
-      data: UpdateQuestionLibraryTestCaseSchema;
-    }) => {
-      const response = await apiClient.questions[':id']['test-cases'][':testCaseId'].$patch({
-        param: { id: questionId, testCaseId },
-        json: data,
-      });
-      if (!response.ok) {
-        await throwApiError(response);
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['questions', questionId] });
-    },
-    meta: {
-      SUCCESS_MESSAGE: 'Test case updated',
-      ERROR_MESSAGE: 'Failed to update test case',
-    },
-  });
-
-  return {
-    updateTestCase: mutation.mutateAsync,
-    isLoading: mutation.isPending,
-    ...mutation,
-  };
-};
-
-export const useDeleteQuestionLibraryTestCase = (questionId: string) => {
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: async (testCaseId: string) => {
-      const response = await apiClient.questions[':id']['test-cases'][':testCaseId'].$delete({
-        param: { id: questionId, testCaseId },
-      });
-      if (!response.ok) {
-        await throwApiError(response);
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['questions', questionId] });
-    },
-    meta: {
-      SUCCESS_MESSAGE: 'Test case deleted',
-      ERROR_MESSAGE: 'Failed to delete test case',
-    },
-  });
-
-  return {
-    deleteTestCase: mutation.mutateAsync,
     isLoading: mutation.isPending,
     ...mutation,
   };

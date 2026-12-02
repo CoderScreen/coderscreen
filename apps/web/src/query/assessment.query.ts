@@ -3,11 +3,9 @@ import type {
   CreateAssessmentSchema,
   CreateCandidateSchema,
   CreateQuestionSchema,
-  CreateTestCaseSchema,
   GradeSubmissionSchema,
   UpdateAssessmentSchema,
   UpdateQuestionSchema,
-  UpdateTestCaseSchema,
 } from '@coderscreen/api/schema/assessment';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { throwApiError } from '@/query/error.query';
@@ -16,15 +14,9 @@ import { apiClient } from './client';
 // Surgically update the cached assessment(s) for `assessmentId` without a
 // refetch. `useAssessment` caches under `['assessments', id, { ...pagination }]`,
 // so we match every pagination variant by predicate and rewrite its `questions`
-// array. This keeps test-case edits from re-pulling the entire assessment
-// (all questions + all test cases) on every keystroke-level save.
+// array. Reordering uses it so the list moves before the server answers.
 // biome-ignore lint/suspicious/noExplicitAny: cache payloads are loosely typed here (see useAssessment)
 type CachedQuestion = any;
-// Minimal shape of a test case as we manipulate it in the cache. The RPC client
-// infers these mutation responses imprecisely (the resolved type collapses to
-// `never` for the PATCH endpoint), so we pin the fields the cache operations
-// actually read.
-type CachedTestCase = { id: string; position: number };
 const patchAssessmentQuestions = (
   queryClient: QueryClient,
   assessmentId: string,
@@ -44,6 +36,7 @@ const patchAssessmentQuestions = (
     }
   );
 };
+
 
 // ============================================================
 // Assessments
@@ -459,144 +452,6 @@ export const useAddTemplateQuestion = (assessmentId: string) => {
 
   return {
     addTemplateQuestion: mutation.mutateAsync,
-    ...mutation,
-  };
-};
-
-// ============================================================
-// Test Cases
-// ============================================================
-
-export const useCreateTestCase = (assessmentId: string, questionId: string) => {
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: async (data: CreateTestCaseSchema) => {
-      const response = await apiClient.assessments[':id'].questions[':questionId'][
-        'test-cases'
-      ].$post({
-        param: { id: assessmentId, questionId },
-        json: data,
-      });
-      if (!response.ok) {
-        await throwApiError(response);
-      }
-      return (await response.json()) as unknown as CachedTestCase;
-    },
-    onSuccess: (newTestCase) => {
-      patchAssessmentQuestions(queryClient, assessmentId, (questions) =>
-        questions.map((q) =>
-          q.id === questionId
-            ? {
-                ...q,
-                testCases: [...(q.testCases ?? []), newTestCase].sort(
-                  (a: CachedTestCase, b: CachedTestCase) => a.position - b.position
-                ),
-              }
-            : q
-        )
-      );
-    },
-    meta: {
-      SUCCESS_MESSAGE: 'Test case added',
-      ERROR_MESSAGE: 'Failed to add test case',
-    },
-  });
-
-  return {
-    createTestCase: mutation.mutateAsync,
-    isLoading: mutation.isPending,
-    ...mutation,
-  };
-};
-
-export const useUpdateTestCase = (assessmentId: string, questionId: string) => {
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: async ({
-      testCaseId,
-      data,
-    }: {
-      testCaseId: string;
-      data: UpdateTestCaseSchema;
-    }) => {
-      const response = await apiClient.assessments[':id'].questions[':questionId']['test-cases'][
-        ':testCaseId'
-      ].$patch({
-        param: { id: assessmentId, questionId, testCaseId },
-        json: data,
-      });
-      if (!response.ok) {
-        await throwApiError(response);
-      }
-      return (await response.json()) as unknown as CachedTestCase;
-    },
-    onSuccess: (updatedTestCase) => {
-      patchAssessmentQuestions(queryClient, assessmentId, (questions) =>
-        questions.map((q) =>
-          q.id === questionId
-            ? {
-                ...q,
-                testCases: (q.testCases ?? [])
-                  .map((tc: CachedTestCase) =>
-                    tc.id === updatedTestCase.id ? updatedTestCase : tc
-                  )
-                  .sort((a: CachedTestCase, b: CachedTestCase) => a.position - b.position),
-              }
-            : q
-        )
-      );
-    },
-    meta: {
-      SUCCESS_MESSAGE: 'Test case updated',
-      ERROR_MESSAGE: 'Failed to update test case',
-    },
-  });
-
-  return {
-    updateTestCase: mutation.mutateAsync,
-    isLoading: mutation.isPending,
-    ...mutation,
-  };
-};
-
-export const useDeleteTestCase = (assessmentId: string, questionId: string) => {
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: async (testCaseId: string) => {
-      const response = await apiClient.assessments[':id'].questions[':questionId']['test-cases'][
-        ':testCaseId'
-      ].$delete({
-        param: { id: assessmentId, questionId, testCaseId },
-      });
-      if (!response.ok) {
-        await throwApiError(response);
-      }
-      return response.json();
-    },
-    onSuccess: (_data, testCaseId) => {
-      patchAssessmentQuestions(queryClient, assessmentId, (questions) =>
-        questions.map((q) =>
-          q.id === questionId
-            ? {
-                ...q,
-                testCases: (q.testCases ?? []).filter((tc: { id: string }) => tc.id !== testCaseId),
-              }
-            : q
-        )
-      );
-    },
-    meta: {
-      SUCCESS_MESSAGE: 'Test case deleted',
-      ERROR_MESSAGE: 'Failed to delete test case',
-    },
-  });
-
-  return {
-    deleteTestCase: mutation.mutateAsync,
-    isLoading: mutation.isPending,
     ...mutation,
   };
 };

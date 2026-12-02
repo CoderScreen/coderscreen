@@ -1,6 +1,7 @@
 import { idString } from '@coderscreen/common/id';
 import { z } from 'zod';
 import { AssessmentLanguageSchema } from './assessment.zod';
+import { QuestionTestCasesSchema } from './questionTestCases.zod';
 
 // === Type system shared with packages/common/src/types.ts ===
 //
@@ -55,6 +56,7 @@ export const CreateQuestionLibrarySchema = z.object({
   returnType: TypeStringSchema,
   starterCode: StarterCodeMapSchema.optional().default({}),
   timeLimitSeconds: z.number().int().positive().nullable().optional().default(null),
+  testCases: QuestionTestCasesSchema.optional(),
 });
 
 export const UpdateQuestionLibrarySchema = z.object({
@@ -65,6 +67,7 @@ export const UpdateQuestionLibrarySchema = z.object({
   returnType: TypeStringSchema.optional(),
   starterCode: StarterCodeMapSchema.optional(),
   timeLimitSeconds: z.number().int().positive().nullable().optional(),
+  testCases: QuestionTestCasesSchema.optional(),
 });
 
 // === Question Library Test Case ===
