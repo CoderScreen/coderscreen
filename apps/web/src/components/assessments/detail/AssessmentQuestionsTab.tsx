@@ -1,5 +1,12 @@
 import { Button } from '@coderscreen/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@coderscreen/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@coderscreen/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +24,7 @@ import {
   TableRoot,
   TableRow,
 } from '@coderscreen/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@coderscreen/ui/tabs';
 import { MutedText } from '@coderscreen/ui/typography';
 import {
   RiAddLine,
@@ -27,15 +35,22 @@ import {
   RiContactsBookUploadLine,
   RiDeleteBinLine,
   RiFileTextLine,
+  RiLightbulbLine,
   RiPencilLine,
   RiTimeLine,
 } from '@remixicon/react';
 import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ConfirmDeleteDialog } from '@/components/common/ConfirmDeleteDialog';
 import { EmptyStateIcon } from '@/components/common/EmptyStateIcon';
 import { Pagination } from '@/components/common/Pagination';
-import { useDeleteQuestion, useLinkQuestion, useUpdateAssessment } from '@/query/assessment.query';
+import { TemplatePicker } from '@/components/questions/TemplatePicker';
+import {
+  useAddTemplateQuestion,
+  useDeleteQuestion,
+  useLinkQuestion,
+  useUpdateAssessment,
+} from '@/query/assessment.query';
 import { useQuestionLibrary } from '@/query/questionLibrary.query';
 
 interface QuestionItem {
@@ -78,7 +93,7 @@ export const AssessmentQuestionsTab = ({
   onQuestionsPageChange,
 }: AssessmentQuestionsTabProps) => {
   const navigate = useNavigate();
-  const [libraryDialogOpen, setLibraryDialogOpen] = useState(false);
+  const [addDialogTab, setAddDialogTab] = useState<AddTab | null>(null);
 
   const questions = assessment.questions ?? [];
   const sortedQuestions = [...questions].sort((a, b) => a.position - b.position);
@@ -111,21 +126,25 @@ export const AssessmentQuestionsTab = ({
             <Button icon={RiAddLine}>Add Question</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end'>
+            <DropdownMenuItem onClick={() => setAddDialogTab('templates')}>
+              <RiLightbulbLine className='size-4 mr-2' />
+              From templates
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setAddDialogTab('library')}>
+              <RiContactsBookUploadLine className='size-4 mr-2' />
+              From your questions
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={goToNewQuestion}>
               <RiFileTextLine className='size-4 mr-2' />
-              Create New Question
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setLibraryDialogOpen(true)}>
-              <RiContactsBookUploadLine className='size-4 mr-2' />
-              From Question Library
+              Write a new question
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <QuestionLibraryDialog
-        open={libraryDialogOpen}
-        onOpenChange={setLibraryDialogOpen}
+      <AddQuestionsDialog
+        tab={addDialogTab}
+        onTabChange={setAddDialogTab}
         assessmentId={assessment.id}
         existingQuestionIds={questions.map((q) => q.questionId ?? '')}
         nextPosition={sortedQuestions.length}
@@ -150,15 +169,21 @@ export const AssessmentQuestionsTab = ({
                   <div className='flex flex-col items-center justify-center py-12 px-4'>
                     <EmptyStateIcon icon={RiFileTextLine} />
                     <SmallHeader className='mt-4'>No questions yet</SmallHeader>
-                    <MutedText>Add your first question to get started.</MutedText>
-                    <Button
-                      variant='primary'
-                      icon={RiAddLine}
-                      className='mt-4'
-                      onClick={goToNewQuestion}
-                    >
-                      Add Question
-                    </Button>
+                    <MutedText>
+                      Start from a ready-made question with tests, or write your own.
+                    </MutedText>
+                    <div className='flex items-center gap-2 mt-4'>
+                      <Button
+                        variant='primary'
+                        icon={RiLightbulbLine}
+                        onClick={() => setAddDialogTab('templates')}
+                      >
+                        Browse templates
+                      </Button>
+                      <Button variant='secondary' icon={RiAddLine} onClick={goToNewQuestion}>
+                        Write your own
+                      </Button>
+                    </div>
                   </div>
                 </TableCell>
               </TableRow>
@@ -329,26 +354,91 @@ const QuestionRow = ({ question, index, assessmentId, onEdit }: QuestionRowProps
   );
 };
 
-// === Question Library Picker Dialog ===
+// === Add Questions Dialog ===
 
-interface QuestionLibraryDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+type AddTab = 'templates' | 'library';
+
+interface AddQuestionsDialogProps {
+  /** Which tab is open, or null when the dialog is closed. */
+  tab: AddTab | null;
+  onTabChange: (tab: AddTab | null) => void;
   assessmentId: string;
   existingQuestionIds: string[];
   nextPosition: number;
 }
 
-const QuestionLibraryDialog = ({
-  open,
-  onOpenChange,
+const AddQuestionsDialog = ({
+  tab,
+  onTabChange,
   assessmentId,
   existingQuestionIds,
   nextPosition,
-}: QuestionLibraryDialogProps) => {
+}: AddQuestionsDialogProps) => {
+  const { addTemplateQuestion } = useAddTemplateQuestion(assessmentId);
+  const { linkQuestion } = useLinkQuestion(assessmentId);
+  // Several questions can be added before the assessment refetches, so don't
+  // trust nextPosition alone for the second one.
+  const lastPosition = useRef(-1);
+
+  const takePosition = () => {
+    const position = Math.max(nextPosition, lastPosition.current + 1);
+    lastPosition.current = position;
+    return position;
+  };
+
+  return (
+    <Dialog open={tab !== null} onOpenChange={(open) => !open && onTabChange(null)}>
+      <DialogContent className='sm:max-w-4xl'>
+        <DialogHeader>
+          <DialogTitle>Add questions</DialogTitle>
+          <DialogDescription>
+            Templates come with test cases, so they're ready for candidates as soon as you add them.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Tabs value={tab ?? 'templates'} onValueChange={(v) => onTabChange(v as AddTab)}>
+          <TabsList variant='solid'>
+            <TabsTrigger value='templates'>Templates</TabsTrigger>
+            <TabsTrigger value='library'>Your questions</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {tab === 'library' ? (
+          <LibraryQuestionList
+            existingQuestionIds={existingQuestionIds}
+            onAdd={(libraryQuestionId) =>
+              linkQuestion({ libraryQuestionId, position: takePosition() })
+            }
+          />
+        ) : (
+          <TemplatePicker
+            actionLabel='Add to assessment'
+            onUse={(template) =>
+              addTemplateQuestion({ templateId: template.id, position: takePosition() })
+            }
+          />
+        )}
+
+        <DialogFooter>
+          <Button variant='secondary' onClick={() => onTabChange(null)}>
+            Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+const LibraryQuestionList = ({
+  existingQuestionIds,
+  onAdd,
+}: {
+  existingQuestionIds: string[];
+  onAdd: (libraryQuestionId: string) => Promise<unknown>;
+}) => {
   const { questions, isLoading } = useQuestionLibrary();
-  const { linkQuestion, isLoading: isLinking } = useLinkQuestion(assessmentId);
   const [search, setSearch] = useState('');
+  const [addingId, setAddingId] = useState<string | null>(null);
 
   const availableQuestions = (questions ?? []).filter((q) => !existingQuestionIds.includes(q.id));
 
@@ -356,70 +446,69 @@ const QuestionLibraryDialog = ({
     ? availableQuestions.filter((q) => q.title.toLowerCase().includes(search.toLowerCase()))
     : availableQuestions;
 
-  const handleAdd = async (libraryQuestionId: string) => {
-    await linkQuestion({ libraryQuestionId, position: nextPosition });
-    onOpenChange(false);
-    setSearch('');
+  const handleAdd = async (id: string) => {
+    setAddingId(id);
+    try {
+      await onAdd(id);
+    } catch {
+      // The mutation already showed what went wrong.
+    } finally {
+      setAddingId(null);
+    }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='sm:max-w-lg'>
-        <DialogHeader>
-          <DialogTitle>Add from Question Library</DialogTitle>
-        </DialogHeader>
+    <div className='h-[60vh] flex flex-col gap-3'>
+      <Input
+        type='search'
+        placeholder='Search your questions'
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
 
-        <Input
-          placeholder='Search questions...'
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className='mb-3'
-        />
-
-        <div className='max-h-80 overflow-y-auto'>
-          {isLoading ? (
-            <p className='text-sm text-gray-500 text-center py-8'>Loading questions...</p>
-          ) : filteredQuestions.length === 0 ? (
-            <div className='text-center py-8'>
-              <EmptyStateIcon icon={RiBookLine} />
-              <p className='text-sm text-gray-500 mt-2'>
-                {availableQuestions.length === 0
-                  ? 'No library questions available. Create one first.'
-                  : 'No matching questions found.'}
-              </p>
-            </div>
-          ) : (
-            <TableRoot>
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell>Title</TableHeaderCell>
-                    <TableHeaderCell className='w-20' />
+      <div className='flex-1 overflow-y-auto'>
+        {isLoading ? (
+          <p className='text-sm text-gray-500 text-center py-8'>Loading questions...</p>
+        ) : filteredQuestions.length === 0 ? (
+          <div className='text-center py-8'>
+            <EmptyStateIcon icon={RiBookLine} />
+            <p className='text-sm text-gray-500 mt-2'>
+              {availableQuestions.length === 0
+                ? 'All your questions are already in this assessment, or you have none yet. Try a template.'
+                : 'No matching questions found.'}
+            </p>
+          </div>
+        ) : (
+          <TableRoot>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Title</TableHeaderCell>
+                  <TableHeaderCell className='w-24' />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {filteredQuestions.map((q) => (
+                  <TableRow key={q.id}>
+                    <TableCell>{q.title}</TableCell>
+                    <TableCell>
+                      <Button
+                        variant='secondary'
+                        icon={RiAddLine}
+                        onClick={() => handleAdd(q.id)}
+                        isLoading={addingId === q.id}
+                        disabled={addingId !== null}
+                      >
+                        Add
+                      </Button>
+                    </TableCell>
                   </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredQuestions.map((q) => (
-                    <TableRow key={q.id}>
-                      <TableCell>{q.title}</TableCell>
-                      <TableCell>
-                        <Button
-                          variant='secondary'
-                          className='text-xs h-7'
-                          icon={RiAddLine}
-                          onClick={() => handleAdd(q.id)}
-                          isLoading={isLinking}
-                        >
-                          Add
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableRoot>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+                ))}
+              </TableBody>
+            </Table>
+          </TableRoot>
+        )}
+      </div>
+    </div>
   );
 };

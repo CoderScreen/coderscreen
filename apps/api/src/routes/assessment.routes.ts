@@ -5,6 +5,7 @@ import { resolver, validator as zValidator } from 'hono-openapi/zod';
 import { z } from 'zod';
 import { PaginationQuerySchema } from '@/lib/pagination';
 import {
+  AddTemplateQuestionSchema,
   AssessmentQuestionSchema,
   AssessmentSchema,
   BulkInviteSchema,
@@ -248,6 +249,29 @@ export const assessmentRouter = new Hono<AppContext>()
       const body = ctx.req.valid('json');
       const result = await service.linkExistingQuestion(id, body);
       return ctx.json(result, 201);
+    }
+  )
+  // POST /assessments/:id/questions/from-template - Copy a template into the org and add it
+  .post(
+    '/:id/questions/from-template',
+    describeRoute({
+      description:
+        "Copy a shared template into the organization's library and add the copy to the assessment",
+      responses: {
+        201: {
+          description: 'Question added',
+          content: { 'application/json': { schema: resolver(AssessmentQuestionSchema) } },
+        },
+        404: { description: 'Assessment or template not found' },
+      },
+    }),
+    zValidator('param', z.object({ id: idString('assessment') })),
+    zValidator('json', AddTemplateQuestionSchema),
+    async (ctx) => {
+      const service = new AssessmentService(ctx);
+      const { id } = ctx.req.valid('param');
+      const body = ctx.req.valid('json');
+      return ctx.json(await service.addTemplateQuestion(id, body), 201);
     }
   )
   // PATCH /assessments/:id/questions/:questionId - Update a question

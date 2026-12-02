@@ -134,3 +134,45 @@ export async function createQuestionSubmit(
     .returning();
   return row;
 }
+
+/**
+ * A shared template (no organization). Templates are global, so every test
+ * sees every other test's templates; pass a unique title and look yours up.
+ * Two example cases and one hidden case.
+ */
+export async function createTemplate(title: string) {
+  const [template] = await db()
+    .insert(questionLibraryTable)
+    .values({
+      id: generateId('questionLibrary'),
+      organizationId: null,
+      isPublic: true,
+      title,
+      description: { type: 'doc', content: [{ type: 'paragraph' }] },
+      functionName: 'add',
+      parameters: [
+        { name: 'a', type: 'int' },
+        { name: 'b', type: 'int' },
+      ],
+      returnType: 'int',
+    })
+    .returning();
+  const cases = [
+    { args: [1, 2], expectedReturn: 3, isHidden: false },
+    { args: [2, 2], expectedReturn: 4, isHidden: false },
+    { args: [40, 2], expectedReturn: 42, isHidden: true },
+  ];
+  const testCases = await db()
+    .insert(questionLibraryTestCaseTable)
+    .values(
+      cases.map((c, i) => ({
+        id: generateId('questionLibraryTestCase'),
+        questionId: template.id,
+        label: c.isHidden ? 'Secret' : `Example ${i + 1}`,
+        position: i,
+        ...c,
+      }))
+    )
+    .returning();
+  return { ...template, testCases };
+}

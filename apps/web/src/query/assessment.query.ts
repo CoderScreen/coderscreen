@@ -433,6 +433,36 @@ export const useLinkQuestion = (assessmentId: string) => {
   };
 };
 
+export const useAddTemplateQuestion = (assessmentId: string) => {
+  const queryClient = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: async (data: { templateId: string; position: number }) => {
+      const response = await apiClient.assessments[':id'].questions['from-template'].$post({
+        param: { id: assessmentId },
+        json: data,
+      });
+      if (!response.ok) {
+        await throwApiError(response);
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['assessments', assessmentId] });
+      queryClient.invalidateQueries({ queryKey: ['questions'], exact: true });
+    },
+    meta: {
+      SUCCESS_MESSAGE: 'Question added',
+      ERROR_MESSAGE: "Couldn't add the question",
+    },
+  });
+
+  return {
+    addTemplateQuestion: mutation.mutateAsync,
+    ...mutation,
+  };
+};
+
 // ============================================================
 // Test Cases
 // ============================================================

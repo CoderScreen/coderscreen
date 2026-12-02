@@ -20,7 +20,7 @@ export const questionLibraryTable = pgTable(
     }),
     createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
-    description: jsonb('description').notNull(),
+    description: jsonb('description').$type<Record<string, unknown>>().notNull(),
     functionName: text('function_name').notNull().default(''),
     parameters: jsonb('parameters').$type<Parameter[]>().notNull().default([]),
     returnType: text('return_type').$type<TypeString>().notNull().default('null'),

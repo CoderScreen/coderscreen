@@ -30,6 +30,7 @@ import {
   UpdateTestCaseSchema,
 } from '@/schema/assessment.zod';
 import { AssessmentSubmissionService } from '@/services/AssessmentSubmission.service';
+import { QuestionLibraryService } from '@/services/QuestionLibrary.service';
 import { getQuestionUsage, usageFor } from '@/services/questionUsage';
 
 export class AssessmentService {
@@ -322,8 +323,20 @@ export class AssessmentService {
 
   // === Question CRUD ===
 
+  /** 404s unless the assessment belongs to the caller's org. Candidates see questions by assessment ID alone, so every write that links one must check this. */
+  private async assertOwnAssessment(assessmentId: Id<'assessment'>) {
+    const { orgId } = getSession(this.ctx);
+    const found = await this.db
+      .select({ id: assessmentTable.id })
+      .from(assessmentTable)
+      .where(and(eq(assessmentTable.id, assessmentId), eq(assessmentTable.organizationId, orgId)))
+      .then((r) => r.length > 0);
+    if (!found) throw new HTTPException(404, { message: 'Assessment not found' });
+  }
+
   async createQuestion(assessmentId: Id<'assessment'>, values: CreateQuestionSchema) {
     const { user, orgId } = getSession(this.ctx);
+    await this.assertOwnAssessment(assessmentId);
 
     // Create library question
     const libraryQuestion = await this.db
@@ -384,6 +397,7 @@ export class AssessmentService {
     }
   ) {
     const { orgId } = getSession(this.ctx);
+    await this.assertOwnAssessment(assessmentId);
 
     // Verify library question exists and belongs to this org
     const libraryQuestion = await this.db
@@ -427,6 +441,45 @@ export class AssessmentService {
       starterCode: libraryQuestion.starterCode,
       timeLimitSeconds: libraryQuestion.timeLimitSeconds,
     };
+  }
+
+  /** Copies a template into the org's library and adds the copy to the assessment, all or nothing. */
+  async addTemplateQuestion(
+    assessmentId: Id<'assessment'>,
+    values: { templateId: Id<'questionLibrary'>; position: number; points?: number }
+  ) {
+    const { orgId } = getSession(this.ctx);
+    await this.assertOwnAssessment(assessmentId);
+    const library = new QuestionLibraryService(this.ctx);
+
+    return this.db.transaction(async (tx) => {
+      const question = await library.copyTemplate(values.templateId, tx);
+      const link = await tx
+        .insert(assessmentQuestionTable)
+        .values({
+          id: generateId('assessmentQuestion'),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          assessmentId,
+          organizationId: orgId,
+          questionId: question.id,
+          position: values.position,
+          points: values.points ?? 100,
+        })
+        .returning()
+        .then((r) => r[0]);
+
+      return {
+        ...link,
+        title: question.title,
+        description: question.description,
+        functionName: question.functionName,
+        parameters: question.parameters,
+        returnType: question.returnType,
+        starterCode: question.starterCode,
+        timeLimitSeconds: question.timeLimitSeconds,
+      };
+    });
   }
 
   async updateQuestion(questionId: Id<'assessmentQuestion'>, values: UpdateQuestionSchema) {
@@ -671,19 +724,10 @@ export class AssessmentService {
   }
 
   async updateTestCase(testCaseId: Id<'questionLibraryTestCase'>, values: UpdateTestCaseSchema) {
+    const { testCase: tc, question } = await new QuestionLibraryService(this.ctx).getOwnTestCase(
+      testCaseId
+    );
     if (values.args !== undefined || values.expectedReturn !== undefined) {
-      const tc = await this.db
-        .select()
-        .from(questionLibraryTestCaseTable)
-        .where(eq(questionLibraryTestCaseTable.id, testCaseId))
-        .then((r) => (r.length > 0 ? r[0] : null));
-      if (!tc) throw new HTTPException(404, { message: 'Test case not found' });
-      const question = await this.db
-        .select()
-        .from(questionLibraryTable)
-        .where(eq(questionLibraryTable.id, tc.questionId as Id<'questionLibrary'>))
-        .then((r) => (r.length > 0 ? r[0] : null));
-      if (!question) throw new HTTPException(404, { message: 'Library question not found' });
       validateTestCaseShape(
         { parameters: question.parameters, returnType: question.returnType },
         values.args ?? tc.args,
@@ -704,6 +748,7 @@ export class AssessmentService {
   }
 
   async deleteTestCase(testCaseId: Id<'questionLibraryTestCase'>) {
+    await new QuestionLibraryService(this.ctx).getOwnTestCase(testCaseId);
     return this.db
       .delete(questionLibraryTestCaseTable)
       .where(eq(questionLibraryTestCaseTable.id, testCaseId))

@@ -37,6 +37,38 @@ export const questionLibraryRouter = new Hono<AppContext>()
       return ctx.json(questions);
     }
   )
+  // GET /questions/templates - Shared templates (examples only; hidden tests stay hidden)
+  .get(
+    '/templates',
+    describeRoute({
+      description: 'List shared question templates',
+      responses: { 200: { description: 'Templates with their example test cases' } },
+    }),
+    async (ctx) => {
+      const service = new QuestionLibraryService(ctx);
+      return ctx.json(await service.listTemplates());
+    }
+  )
+  // POST /questions/templates/:id/copy - Copy a template into the org's library
+  .post(
+    '/templates/:id/copy',
+    describeRoute({
+      description: "Copy a template, with all its test cases, into the organization's library",
+      responses: {
+        201: {
+          description: 'The new library question',
+          content: { 'application/json': { schema: resolver(QuestionLibrarySchema) } },
+        },
+        404: { description: 'Template not found' },
+      },
+    }),
+    zValidator('param', z.object({ id: idString('questionLibrary') })),
+    async (ctx) => {
+      const service = new QuestionLibraryService(ctx);
+      const { id } = ctx.req.valid('param');
+      return ctx.json(await service.copyTemplate(id), 201);
+    }
+  )
   // POST /questions - Create a new question
   .post(
     '/',
