@@ -5,6 +5,7 @@ import { Input } from '@coderscreen/ui/input';
 import { Label } from '@coderscreen/ui/label';
 import { Switch } from '@coderscreen/ui/switch';
 import {
+  RiAlertLine,
   RiCloseLine,
   RiDeleteBinLine,
   RiEditLine,
@@ -15,12 +16,12 @@ import { useEffect, useState } from 'react';
 import { TypedValueEditor } from '@/components/common/TypedValueEditor';
 
 export interface TestCaseRowData {
-  id: string;
   label: string;
   args: unknown[];
   expectedReturn: unknown;
   isHidden: boolean;
-  position: number;
+  /** Its values were reset to fit a signature change and haven't been checked since. */
+  needsReview?: boolean;
 }
 
 export interface TestCaseDraft {
@@ -39,11 +40,10 @@ interface TestCaseRowProps {
     returnType: TypeString;
   };
   isExpanded: boolean;
-  isSaving: boolean;
   onExpand: () => void;
   onCollapse: () => void;
-  onSave: (draft: TestCaseDraft) => Promise<void>;
-  onDelete: () => Promise<void>;
+  onDone: (draft: TestCaseDraft) => void;
+  onDelete: () => void;
 }
 
 /**
@@ -51,18 +51,17 @@ interface TestCaseRowProps {
  *   - collapsed:  `1.  twoSum([2,7,11,15], 9) → [0,1]   [hidden]   ✎  🗑`
  *   - expanded:   inline form — TypedValueEditor per parameter + expected return + label + hidden, with Cancel / Save
  *
- * Save commits via the parent's onSave (which calls the appropriate
- * library/assessment mutation). Cancel collapses and discards the draft.
+ * Done hands the edited values to the parent, which keeps them until the
+ * question is saved. Cancel collapses and discards the edits.
  */
 export const TestCaseRow = ({
   index,
   testCase,
   signature,
   isExpanded,
-  isSaving,
   onExpand,
   onCollapse,
-  onSave,
+  onDone,
   onDelete,
 }: TestCaseRowProps) => {
   // Local draft state — only persists while expanded. Reset to the saved row's
@@ -102,10 +101,6 @@ export const TestCaseRow = ({
     const next = [...draft.args];
     next[i] = v;
     setDraft({ ...draft, args: next });
-  };
-
-  const handleSave = async () => {
-    await onSave(draft);
   };
 
   return (
@@ -182,8 +177,8 @@ export const TestCaseRow = ({
         <Button type='button' variant='secondary' onClick={onCollapse}>
           Cancel
         </Button>
-        <Button type='button' onClick={handleSave} isLoading={isSaving}>
-          Save case
+        <Button type='button' onClick={() => onDone(draft)}>
+          Done
         </Button>
       </div>
     </div>
@@ -215,7 +210,7 @@ const CollapsedRow = ({
   testCase: TestCaseRowData;
   signature: { functionName: string };
   onExpand: () => void;
-  onDelete: () => Promise<void>;
+  onDelete: () => void;
 }) => {
   const call = formatCall(signature.functionName, testCase.args);
   const ret = formatReturn(testCase.expectedReturn);
@@ -238,6 +233,11 @@ const CollapsedRow = ({
         {testCase.isHidden && (
           <Badge variant='warning' className='shrink-0'>
             <RiLock2Line className='size-3.5' /> Hidden
+          </Badge>
+        )}
+        {testCase.needsReview && (
+          <Badge variant='error' className='shrink-0'>
+            <RiAlertLine className='size-3.5' /> Check this case
           </Badge>
         )}
       </button>

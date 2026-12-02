@@ -23,6 +23,7 @@ import {
   UpdateQuestionLibrarySchema,
   UpdateQuestionLibraryTestCaseSchema,
 } from '@/schema/questionLibrary.zod';
+import type { QuestionTestCaseInput } from '@/schema/questionTestCases.zod';
 import { getQuestionUsage, usageFor } from '@/services/questionUsage';
 
 export class QuestionLibraryService {
@@ -249,31 +250,37 @@ export class QuestionLibraryService {
 
   async createQuestion(values: CreateQuestionLibrarySchema) {
     const { user, orgId } = getSession(this.ctx);
+    const { testCases, ...fields } = values;
 
-    return this.db
-      .insert(questionLibraryTable)
-      .values({
-        id: generateId('questionLibrary'),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        organizationId: orgId,
-        createdByUserId: user.id,
-        ...values,
-        // zod-validated; cast narrows from `string` to `TypeString` literal.
-        parameters: values.parameters as Parameter[],
-        returnType: values.returnType as TypeString,
-      })
-      .returning()
-      .then((r) => r[0]);
+    return this.db.transaction(async (tx) => {
+      const question = await tx
+        .insert(questionLibraryTable)
+        .values({
+          id: generateId('questionLibrary'),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          organizationId: orgId,
+          createdByUserId: user.id,
+          ...fields,
+          // zod-validated; cast narrows from `string` to `TypeString` literal.
+          parameters: fields.parameters as Parameter[],
+          returnType: fields.returnType as TypeString,
+        })
+        .returning()
+        .then((r) => r[0]);
+
+      if (!testCases) return question;
+      return {
+        ...question,
+        testCases: await replaceTestCases(tx, question.id, question, testCases),
+      };
+    });
   }
 
   async updateQuestion(id: Id<'questionLibrary'>, values: UpdateQuestionLibrarySchema) {
     const { orgId } = getSession(this.ctx);
+    const { testCases, ...fields } = values;
 
-    // Detect signature change. If the function name, parameter list, or return
-    // type changes, existing test cases no longer make sense (args may not
-    // match new parameter count/types) — delete them in the same transaction
-    // so we never leave a question with mismatched cases.
     const current = await this.db
       .select()
       .from(questionLibraryTable)
@@ -284,21 +291,28 @@ export class QuestionLibraryService {
     }
 
     const nextSignature = {
-      functionName: values.functionName ?? current.functionName,
-      parameters: (values.parameters ?? current.parameters) as Parameter[],
-      returnType: (values.returnType ?? current.returnType) as TypeString,
+      functionName: fields.functionName ?? current.functionName,
+      parameters: (fields.parameters ?? current.parameters) as Parameter[],
+      returnType: (fields.returnType ?? current.returnType) as TypeString,
     };
-    const sigChanged = signatureChangesInvalidateTestCases(
-      {
-        functionName: current.functionName,
-        parameters: current.parameters,
-        returnType: current.returnType,
-      },
-      nextSignature
-    );
 
     return this.db.transaction(async (tx) => {
-      if (sigChanged) {
+      const savedTestCases = testCases
+        ? await replaceTestCases(tx, id, nextSignature, testCases)
+        : undefined;
+      if (
+        !testCases &&
+        // Without a replacement list, cases that no longer fit the signature
+        // can't be kept, so they go in the same transaction.
+        signatureChangesInvalidateTestCases(
+          {
+            functionName: current.functionName,
+            parameters: current.parameters,
+            returnType: current.returnType,
+          },
+          nextSignature
+        )
+      ) {
         await tx
           .delete(questionLibraryTestCaseTable)
           .where(eq(questionLibraryTestCaseTable.questionId, id));
@@ -306,16 +320,16 @@ export class QuestionLibraryService {
       const updated = await tx
         .update(questionLibraryTable)
         .set({
-          ...values,
+          ...fields,
           // cast narrows from zod-validated string to literal types
-          parameters: values.parameters ? (values.parameters as Parameter[]) : undefined,
-          returnType: values.returnType ? (values.returnType as TypeString) : undefined,
+          parameters: fields.parameters ? (fields.parameters as Parameter[]) : undefined,
+          returnType: fields.returnType ? (fields.returnType as TypeString) : undefined,
           updatedAt: new Date().toISOString(),
         })
         .where(eq(questionLibraryTable.id, id))
         .returning()
         .then((r) => r[0]);
-      return updated;
+      return savedTestCases ? { ...updated, testCases: savedTestCases } : updated;
     });
   }
 
@@ -461,4 +475,87 @@ export class QuestionLibraryService {
     if (!row) throw new HTTPException(404, { message: 'Test case not found' });
     return row;
   }
+}
+
+type Tx = Pick<PostgresJsDatabase, 'select' | 'insert' | 'update' | 'delete'>;
+
+/**
+ * Makes a question's test cases match `cases` exactly: cases with a known id
+ * are updated, the rest are inserted, and any not in the list are deleted.
+ * Every case is checked against `signature` first, so a bad one saves nothing.
+ * Returns the saved cases in order.
+ */
+export async function replaceTestCases(
+  tx: Tx,
+  questionId: Id<'questionLibrary'>,
+  signature: { parameters: Parameter[]; returnType: TypeString },
+  cases: QuestionTestCaseInput[]
+) {
+  cases.forEach((tc, i) => {
+    try {
+      validateTestCaseShape(signature, tc.args, tc.expectedReturn);
+    } catch (error) {
+      if (error instanceof HTTPException) {
+        throw new HTTPException(400, { message: `Test case ${i + 1}: ${error.message}` });
+      }
+      throw error;
+    }
+  });
+
+  const existingIds = new Set(
+    await tx
+      .select({ id: questionLibraryTestCaseTable.id })
+      .from(questionLibraryTestCaseTable)
+      .where(eq(questionLibraryTestCaseTable.questionId, questionId))
+      .then((rows) => rows.map((r) => r.id as string))
+  );
+
+  const keptIds: string[] = cases.flatMap((tc) => (tc.id && existingIds.has(tc.id) ? [tc.id] : []));
+  const removedIds = [...existingIds].filter((id) => !keptIds.includes(id));
+  if (removedIds.length > 0) {
+    await tx
+      .delete(questionLibraryTestCaseTable)
+      .where(
+        and(
+          eq(questionLibraryTestCaseTable.questionId, questionId),
+          inArray(questionLibraryTestCaseTable.id, removedIds as Id<'questionLibraryTestCase'>[])
+        )
+      );
+  }
+
+  const now = new Date().toISOString();
+  for (const [position, tc] of cases.entries()) {
+    const values = {
+      label: tc.label,
+      args: tc.args,
+      expectedReturn: jsonbValue(tc.expectedReturn),
+      isHidden: tc.isHidden,
+      position,
+      updatedAt: now,
+    };
+    if (tc.id && existingIds.has(tc.id)) {
+      await tx
+        .update(questionLibraryTestCaseTable)
+        .set(values)
+        .where(
+          and(
+            eq(questionLibraryTestCaseTable.id, tc.id),
+            eq(questionLibraryTestCaseTable.questionId, questionId)
+          )
+        );
+    } else {
+      await tx.insert(questionLibraryTestCaseTable).values({
+        id: generateId('questionLibraryTestCase'),
+        createdAt: now,
+        questionId,
+        ...values,
+      });
+    }
+  }
+
+  return tx
+    .select()
+    .from(questionLibraryTestCaseTable)
+    .where(eq(questionLibraryTestCaseTable.questionId, questionId))
+    .orderBy(asc(questionLibraryTestCaseTable.position));
 }

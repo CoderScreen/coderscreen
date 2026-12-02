@@ -1,44 +1,47 @@
-import {
-  type FunctionModeLanguage,
-  type Parameter,
-  type Signature,
-  signatureChangesInvalidateTestCases,
-  type TypeString,
+import type {
+  FunctionModeLanguage,
+  Parameter,
+  Signature,
+  TypeString,
 } from '@coderscreen/common/types';
 import { Button } from '@coderscreen/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@coderscreen/ui/dialog';
 import { Divider } from '@coderscreen/ui/divider';
 import { SmallHeader } from '@coderscreen/ui/heading';
 import { Input } from '@coderscreen/ui/input';
 import { Label } from '@coderscreen/ui/label';
 import { MutedText } from '@coderscreen/ui/typography';
 import { RiAddLine, RiAlertLine, RiArrowLeftLine, RiSaveLine } from '@remixicon/react';
-import { useForm } from '@tanstack/react-form';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDeleteDialog } from '@/components/common/ConfirmDeleteDialog';
 import { SignatureEditor } from '@/components/questions/SignatureEditor';
 import { TestCaseRow, type TestCaseRowData } from '@/components/questions/TestCaseRow';
 import { tiptapContentClass } from '@/components/room/tiptap/editorStyles';
 import { TipTapHeader } from '@/components/room/tiptap/TipTapHeader';
-import {
-  useCreateQuestion,
-  useCreateTestCase,
-  useDeleteTestCase,
-  useUpdateQuestion,
-  useUpdateTestCase,
-} from '@/query/assessment.query';
-import {
-  useCreateQuestionLibrary,
-  useCreateQuestionLibraryTestCase,
-  useDeleteQuestionLibraryTestCase,
-  useUpdateQuestionLibrary,
-  useUpdateQuestionLibraryTestCase,
-} from '@/query/questionLibrary.query';
+import { useCreateQuestion, useUpdateQuestion } from '@/query/assessment.query';
+import { useCreateQuestionLibrary, useUpdateQuestionLibrary } from '@/query/questionLibrary.query';
 
 type Context = 'library' | 'assessment';
 type Mode = 'create' | 'edit';
+
+interface SavedTestCase {
+  id: string;
+  label: string;
+  args: unknown[];
+  expectedReturn: unknown;
+  isHidden: boolean;
+  position: number;
+}
 
 interface QuestionShape {
   id: string;
@@ -51,7 +54,7 @@ interface QuestionShape {
   parameters: Parameter[];
   returnType: TypeString;
   starterCode: Partial<Record<FunctionModeLanguage, string>>;
-  testCases?: TestCaseRowData[];
+  testCases?: SavedTestCase[];
   usage?: QuestionUsage;
 }
 
@@ -71,13 +74,57 @@ interface QuestionEditorProps {
   nextPosition?: number;
 }
 
-const DEFAULT_SIGNATURE: Signature = {
-  functionName: '',
-  parameters: [],
-  returnType: 'null',
-};
+/** A test case being edited. `key` is stable for React; `id` is set once it's saved. */
+interface DraftTestCase extends TestCaseRowData {
+  key: string;
+  id?: string;
+}
+
+interface Draft {
+  title: string;
+  points: number;
+  description: Record<string, unknown>;
+  signature: Signature;
+  starterOverrides: Partial<Record<FunctionModeLanguage, string>>;
+  testCases: DraftTestCase[];
+}
 
 const NEW_DESCRIPTION_DOC = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+const draftFromQuestion = (question?: QuestionShape): Draft => ({
+  title: question?.title ?? '',
+  points: question?.points ?? 100,
+  description: question?.description ?? NEW_DESCRIPTION_DOC,
+  signature: {
+    functionName: question?.functionName ?? '',
+    parameters: question?.parameters ?? [],
+    returnType: question?.returnType ?? 'null',
+  },
+  starterOverrides: question?.starterCode ?? {},
+  testCases: [...(question?.testCases ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((tc) => ({
+      key: tc.id,
+      id: tc.id,
+      label: tc.label,
+      args: tc.args,
+      expectedReturn: tc.expectedReturn,
+      isHidden: tc.isHidden,
+    })),
+});
+
+// What gets saved, so two drafts that would save the same thing compare equal.
+const savedForm = (d: Draft) =>
+  JSON.stringify({
+    ...d,
+    testCases: d.testCases.map(({ id, label, args, expectedReturn, isHidden }) => ({
+      id,
+      label,
+      args,
+      expectedReturn,
+      isHidden,
+    })),
+  });
 
 export const QuestionEditor = ({
   context,
@@ -88,219 +135,228 @@ export const QuestionEditor = ({
 }: QuestionEditorProps) => {
   const navigate = useNavigate();
 
-  // Question CRUD — both hook sets are always created (cheap useMutation
-  // wrappers); the active one is chosen by `context` at call time.
   const libCreate = useCreateQuestionLibrary();
   const libUpdate = useUpdateQuestionLibrary();
   const aqCreate = useCreateQuestion(assessmentId ?? '');
   const aqUpdate = useUpdateQuestion(assessmentId ?? '');
+  const isSaving =
+    libCreate.isLoading || libUpdate.isLoading || aqCreate.isLoading || aqUpdate.isLoading;
 
-  // Test case CRUD.
-  const qId = question?.id ?? '';
-  const libCreateTC = useCreateQuestionLibraryTestCase(qId);
-  const libUpdateTC = useUpdateQuestionLibraryTestCase(qId);
-  const libDeleteTC = useDeleteQuestionLibraryTestCase(qId);
-  const aqCreateTC = useCreateTestCase(assessmentId ?? '', qId);
-  const aqUpdateTC = useUpdateTestCase(assessmentId ?? '', qId);
-  const aqDeleteTC = useDeleteTestCase(assessmentId ?? '', qId);
+  const [draft, setDraft] = useState<Draft>(() => draftFromQuestion(question));
+  // What the server has. Saves only send the parts that differ from it.
+  const [baseline, setBaseline] = useState<Draft>(() => draftFromQuestion(question));
+  const isDirty = savedForm(draft) !== savedForm(baseline);
 
-  const isCreatingQuestion = libCreate.isLoading || aqCreate.isLoading;
-  const isSavingQuestion = libUpdate.isLoading || aqUpdate.isLoading;
-
-  // ===== Local form state =====
-  const [signature, setSignature] = useState<Signature>(() =>
-    mode === 'edit' && question
-      ? {
-          functionName: question.functionName ?? DEFAULT_SIGNATURE.functionName,
-          parameters: question.parameters ?? DEFAULT_SIGNATURE.parameters,
-          returnType: question.returnType ?? DEFAULT_SIGNATURE.returnType,
-        }
-      : DEFAULT_SIGNATURE
-  );
-
-  const [starterOverrides, setStarterOverrides] = useState<
-    Partial<Record<FunctionModeLanguage, string>>
-  >(() => (mode === 'edit' && question ? question.starterCode : {}));
-
-  // Per-section dirty flags. Each section's Save button toggles its flag back
-  // to false on a successful save.
-  const [detailsDirty, setDetailsDirty] = useState(false);
-  const [signatureDirty, setSignatureDirty] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [reviewPromptOpen, setReviewPromptOpen] = useState(false);
+  // Set right before navigating away on purpose (after creating), so the
+  // unsaved-changes prompt doesn't fire.
+  const leavingOnPurpose = useRef(false);
 
   const editor = useEditor({
     extensions: [StarterKit],
-    content: mode === 'edit' && question ? question.description : NEW_DESCRIPTION_DOC,
+    content: draft.description,
     editorProps: {
       attributes: { class: tiptapContentClass('p-3 min-h-[160px]') },
     },
-    onUpdate: () => setDetailsDirty(true),
+    onUpdate: ({ editor }) => setDraft((d) => ({ ...d, description: editor.getJSON() })),
   });
 
-  const form = useForm({
-    defaultValues: {
-      title: mode === 'edit' && question ? question.title : '',
-      points: mode === 'edit' && question ? (question.points ?? 100) : 100,
-    },
+  // Take fresh data from the server (after a save, or someone else's edit),
+  // but never over edits that haven't been saved.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only reacts to new server data
+  useEffect(() => {
+    if (!question || isDirty) return;
+    const fresh = draftFromQuestion(question);
+    setDraft(fresh);
+    setBaseline(fresh);
+    if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(fresh.description)) {
+      editor.commands.setContent(fresh.description, false);
+    }
+  }, [question]);
+
+  const blocker = useBlocker({
+    shouldBlockFn: () => isDirty && !leavingOnPurpose.current,
+    enableBeforeUnload: () => isDirty && !leavingOnPurpose.current,
+    withResolver: true,
   });
 
-  // ===== Test case UI state =====
-  const [expandedTcId, setExpandedTcId] = useState<string | null>(null);
-  const [pendingDeleteTcId, setPendingDeleteTcId] = useState<string | null>(null);
-  const [confirmSignatureOpen, setConfirmSignatureOpen] = useState(false);
+  const casesToReview = draft.testCases.filter((tc) => tc.needsReview).length;
 
-  // ===== Create flow (one Save covers all fields) =====
-  const handleCreate = async () => {
-    const description = editor?.getJSON() ?? {};
-    const values = form.state.values;
-
-    const basePayload = {
-      title: values.title,
-      description,
-      functionName: signature.functionName,
-      parameters: signature.parameters,
-      returnType: signature.returnType,
-      starterCode: starterOverrides,
-    };
-
-    try {
-      if (context === 'library') {
-        const result = await libCreate.createQuestion({
-          ...basePayload,
-          timeLimitSeconds: null,
-        });
-        const newQuestion = result as { id: string };
-        navigate({
-          to: '/questions/$questionId/edit',
-          params: { questionId: newQuestion.id },
-        });
-      } else {
-        if (!assessmentId) return;
-        const result = await aqCreate.createQuestion({
-          ...basePayload,
-          position: nextPosition,
-          points: values.points,
-          timeLimitSeconds: null,
-        });
-        const newQuestion = result as { id: string };
-        navigate({
-          to: '/assessments/$assessmentId/questions/$questionId/edit',
-          params: { assessmentId, questionId: newQuestion.id },
-        });
-      }
-    } catch {
-      // The mutation already toasts the reason (e.g. a validation error);
-      // stay on the form so the user can correct it.
-    }
-  };
-
-  // ===== Per-section save (edit mode) =====
-  const saveDetails = async () => {
-    if (!question) return;
-    const description = editor?.getJSON() ?? {};
-    const values = form.state.values;
-    try {
-      if (context === 'library') {
-        await libUpdate.updateQuestion({
-          id: question.id,
-          data: { title: values.title, description },
-        });
-      } else {
-        await aqUpdate.updateQuestion({
-          questionId: question.id,
-          data: { title: values.title, description, points: values.points },
-        });
-      }
-      setDetailsDirty(false);
-    } catch {
-      // The mutation already toasts the reason (for example, a validation error).
-    }
-  };
-
-  // The server deletes every test case when a signature change makes them
-  // invalid, so confirm before doing that rather than finding out after.
-  const signatureWouldClearTests =
-    !!question &&
-    (question.testCases?.length ?? 0) > 0 &&
-    signatureChangesInvalidateTestCases(
-      {
-        functionName: question.functionName,
-        parameters: question.parameters,
-        returnType: question.returnType,
-      },
-      signature
-    );
-
-  const requestSaveSignature = () => {
-    if (signatureWouldClearTests) {
-      setConfirmSignatureOpen(true);
+  const save = useCallback(async () => {
+    if (!draft.title.trim()) {
+      setTitleError('Add a title before saving.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    saveSignature();
-  };
+    setTitleError(null);
 
-  const saveSignature = async () => {
-    if (!question) return;
-    const payload = {
-      functionName: signature.functionName,
-      parameters: signature.parameters,
-      returnType: signature.returnType,
-      starterCode: starterOverrides,
+    const testCases = draft.testCases.map(({ id, label, args, expectedReturn, isHidden }) => ({
+      id: id as `qltc_${string}` | undefined,
+      label,
+      args,
+      expectedReturn,
+      isHidden,
+    }));
+    const details = { title: draft.title.trim(), description: draft.description };
+    const signature = {
+      functionName: draft.signature.functionName,
+      parameters: draft.signature.parameters,
+      returnType: draft.signature.returnType,
+      starterCode: draft.starterOverrides,
     };
+    const content = { ...details, ...signature, testCases };
+
+    // On edit, leave out sections that didn't change, so an old question with
+    // something the editor can't save (say, no function name) can still get a
+    // new title. Tests go along with any signature change, since the server
+    // drops tests that no longer fit a signature it gets without them.
+    const changed = (pick: (d: Draft) => unknown) =>
+      JSON.stringify(pick(draft)) !== JSON.stringify(pick(baseline));
+    const signatureChanged = changed((d) => [d.signature, d.starterOverrides]);
+    const testsChanged = changed((d) => JSON.parse(savedForm(d)).testCases);
+    const update = {
+      ...details,
+      ...(signatureChanged && signature),
+      ...((signatureChanged || testsChanged) && { testCases }),
+    };
+
     try {
-      if (context === 'library') {
-        await libUpdate.updateQuestion({ id: question.id, data: payload });
-      } else {
-        await aqUpdate.updateQuestion({ questionId: question.id, data: payload });
+      if (mode === 'create') {
+        if (context === 'library') {
+          const created = (await libCreate.createQuestion({
+            ...content,
+            timeLimitSeconds: null,
+          })) as { id: string };
+          leavingOnPurpose.current = true;
+          navigate({ to: '/questions/$questionId/edit', params: { questionId: created.id } });
+        } else {
+          if (!assessmentId) return;
+          const created = (await aqCreate.createQuestion({
+            ...content,
+            position: nextPosition,
+            points: draft.points,
+            timeLimitSeconds: null,
+          })) as { id: string };
+          leavingOnPurpose.current = true;
+          navigate({
+            to: '/assessments/$assessmentId/questions/$questionId/edit',
+            params: { assessmentId, questionId: created.id },
+          });
+        }
+        return;
       }
-      setSignatureDirty(false);
+
+      if (!question) return;
+      const result = (
+        context === 'library'
+          ? await libUpdate.updateQuestion({ id: question.id, data: update })
+          : await aqUpdate.updateQuestion({
+              questionId: question.id,
+              data: { ...update, points: draft.points },
+            })
+      ) as { testCases?: SavedTestCase[] };
+
+      // New cases get their ids from the response, so saving again updates
+      // them instead of adding them a second time.
+      const saved = result.testCases ?? [];
+      const next: Draft = {
+        ...draft,
+        title: content.title,
+        testCases: draft.testCases.map((tc, i) => ({
+          ...tc,
+          id: saved[i]?.id ?? tc.id,
+          needsReview: false,
+        })),
+      };
+      setDraft(next);
+      setBaseline(next);
     } catch {
-      // The mutation already toasts the reason (for example, a validation error).
+      // The mutation already showed the reason (for example "Test case 2: ...").
     }
-  };
+  }, [
+    draft,
+    baseline,
+    mode,
+    context,
+    question,
+    assessmentId,
+    nextPosition,
+    navigate,
+    libCreate,
+    aqCreate,
+    libUpdate,
+    aqUpdate,
+  ]);
 
-  // ===== Test case callbacks =====
-  const callTestCaseCreate = async (data: {
-    label: string;
-    args: unknown[];
-    expectedReturn: unknown;
-    isHidden: boolean;
-    position: number;
-  }) => {
-    if (context === 'library') {
-      return await libCreateTC.createTestCase(data);
+  const requestSave = useCallback(() => {
+    if (isSaving) return;
+    if (casesToReview > 0) {
+      setReviewPromptOpen(true);
+      return;
     }
-    return await aqCreateTC.createTestCase(data);
-  };
-  const callTestCaseUpdate = async (args: {
-    testCaseId: string;
-    data: {
-      label?: string;
-      args?: unknown[];
-      expectedReturn?: unknown;
-      isHidden?: boolean;
+    save();
+  }, [isSaving, casesToReview, save]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        e.preventDefault();
+        if (isDirty || mode === 'create') requestSave();
+      }
     };
-  }) => {
-    if (context === 'library') {
-      return await libUpdateTC.updateTestCase(args);
-    }
-    return await aqUpdateTC.updateTestCase(args);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isDirty, mode, requestSave]);
+
+  const discardChanges = () => {
+    const fresh = draftFromQuestion(question);
+    setDraft(fresh);
+    setExpandedKey(null);
+    setTitleError(null);
+    editor?.commands.setContent(fresh.description, false);
   };
-  const callTestCaseDelete = async (id: string) => {
-    if (context === 'library') {
-      return await libDeleteTC.deleteTestCase(id);
-    }
-    return await aqDeleteTC.deleteTestCase(id);
+
+  // ===== Draft updates =====
+
+  const setSignature = (next: Signature) =>
+    setDraft((d) => ({
+      ...d,
+      signature: next,
+      testCases: d.testCases.map((tc) => fitToSignature(tc, d.signature, next)),
+    }));
+
+  const addTestCase = () => {
+    const key = crypto.randomUUID();
+    setDraft((d) => ({
+      ...d,
+      testCases: [
+        ...d.testCases,
+        {
+          key,
+          label: '',
+          args: d.signature.parameters.map((p) => defaultForType(p.type)),
+          expectedReturn: defaultForType(d.signature.returnType),
+          isHidden: false,
+        },
+      ],
+    }));
+    setExpandedKey(key);
   };
 
-  const tcCreating = context === 'library' ? libCreateTC.isLoading : aqCreateTC.isLoading;
-  const tcUpdating = context === 'library' ? libUpdateTC.isLoading : aqUpdateTC.isLoading;
+  const updateTestCase = (key: string, values: Omit<TestCaseRowData, 'needsReview'>) =>
+    setDraft((d) => ({
+      ...d,
+      testCases: d.testCases.map((tc) =>
+        tc.key === key ? { ...tc, ...values, needsReview: false } : tc
+      ),
+    }));
 
-  const testCases = useMemo(
-    () => [...(question?.testCases ?? [])].sort((a, b) => a.position - b.position),
-    [question?.testCases]
-  );
+  const removeTestCase = (key: string) =>
+    setDraft((d) => ({ ...d, testCases: d.testCases.filter((tc) => tc.key !== key) }));
 
-  const signatureIsSet = (signature.functionName ?? '').trim().length > 0;
+  const signatureIsSet = draft.signature.functionName.trim().length > 0;
 
   const backTo =
     context === 'library'
@@ -310,11 +366,8 @@ export const QuestionEditor = ({
   // ===== Render =====
   return (
     <div className='w-full px-4 max-w-4xl flex flex-col'>
-      {/* In-page header. The library page is standalone so it shows a full
-          title header; inside an assessment the surrounding layout already
-          renders the assessment header + tabs, so we only keep a back action
-          (and the create button) to avoid a duplicate title bar. */}
-      <div className='flex items-center justify-between py-4'>
+      {/* Stays on screen while scrolling, so Save is always one click away. */}
+      <div className='sticky top-0 z-10 bg-white flex items-center justify-between gap-3 py-4'>
         <div className='flex items-center gap-2'>
           <Link {...backTo}>
             {context === 'assessment' ? (
@@ -329,17 +382,26 @@ export const QuestionEditor = ({
             <SmallHeader>{mode === 'create' ? 'New Question' : 'Edit Question'}</SmallHeader>
           )}
         </div>
-        {mode === 'create' && (
+        <div className='flex items-center gap-3'>
+          {mode === 'edit' && isDirty && (
+            <>
+              <MutedText>Unsaved changes</MutedText>
+              <Button variant='secondary' onClick={discardChanges} disabled={isSaving}>
+                Discard
+              </Button>
+            </>
+          )}
           <Button
             type='button'
-            isLoading={isCreatingQuestion}
-            icon={RiAddLine}
+            isLoading={isSaving}
+            icon={mode === 'create' ? RiAddLine : RiSaveLine}
             iconPosition='right'
-            onClick={handleCreate}
+            disabled={mode === 'edit' && !isDirty}
+            onClick={requestSave}
           >
-            Create question
+            {mode === 'create' ? 'Create question' : 'Save'}
           </Button>
-        )}
+        </div>
       </div>
 
       <Divider />
@@ -360,80 +422,48 @@ export const QuestionEditor = ({
 
         <div className='mt-4 space-y-4'>
           <div className='grid grid-cols-[1fr_auto] gap-3'>
-            <form.Field
-              name='title'
-              validators={{
-                onChange: ({ value }: { value: string }) => {
-                  if (!value) return 'Title is required';
-                  if (value.length > 200) return 'Title must be less than 200 characters';
-                  return undefined;
-                },
-              }}
-            >
-              {(field) => (
-                <div>
-                  <Label
-                    htmlFor={field.name}
-                    className='block text-sm font-medium text-gray-700 mb-1.5'
-                  >
-                    Title
-                  </Label>
-                  <Input
-                    id={field.name}
-                    placeholder='e.g., Two Sum'
-                    value={field.state.value}
-                    onChange={(e) => {
-                      field.handleChange(e.target.value);
-                      setDetailsDirty(true);
-                    }}
-                    onBlur={field.handleBlur}
-                    hasError={!field.state.meta.isValid}
-                  />
-                  {field.state.meta.errors?.length > 0 && (
-                    <p className='text-sm text-red-600 mt-1'>
-                      {field.state.meta.errors.join(', ')}
-                    </p>
-                  )}
-                </div>
-              )}
-            </form.Field>
+            <div>
+              <Label
+                htmlFor='question-title'
+                className='block text-sm font-medium text-gray-700 mb-1.5'
+              >
+                Title
+              </Label>
+              <Input
+                id='question-title'
+                placeholder='e.g., Two Sum'
+                maxLength={200}
+                value={draft.title}
+                onChange={(e) => {
+                  const title = e.target.value;
+                  setDraft((d) => ({ ...d, title }));
+                  if (title.trim()) setTitleError(null);
+                }}
+                hasError={!!titleError}
+              />
+              {titleError && <p className='text-sm text-red-600 mt-1'>{titleError}</p>}
+            </div>
 
             {context === 'assessment' && (
-              <form.Field
-                name='points'
-                validators={{
-                  onChange: ({ value }: { value: number }) => {
-                    if (!Number.isInteger(value) || value < 0)
-                      return 'Points must be a non-negative integer';
-                    if (value > 10000) return 'Points must be at most 10000';
-                    return undefined;
-                  },
-                }}
-              >
-                {(field) => (
-                  <div className='w-28'>
-                    <Label
-                      htmlFor={field.name}
-                      className='block text-sm font-medium text-gray-700 mb-1.5'
-                    >
-                      Points
-                    </Label>
-                    <Input
-                      id={field.name}
-                      type='number'
-                      min={0}
-                      max={10000}
-                      value={field.state.value}
-                      onChange={(e) => {
-                        field.handleChange(Number(e.target.value));
-                        setDetailsDirty(true);
-                      }}
-                      onBlur={field.handleBlur}
-                      hasError={!field.state.meta.isValid}
-                    />
-                  </div>
-                )}
-              </form.Field>
+              <div className='w-28'>
+                <Label
+                  htmlFor='question-points'
+                  className='block text-sm font-medium text-gray-700 mb-1.5'
+                >
+                  Points
+                </Label>
+                <Input
+                  id='question-points'
+                  type='number'
+                  min={0}
+                  max={10000}
+                  value={draft.points}
+                  onChange={(e) => {
+                    const points = Math.max(0, Math.min(10000, Math.floor(Number(e.target.value))));
+                    setDraft((d) => ({ ...d, points: Number.isFinite(points) ? points : 0 }));
+                  }}
+                />
+              </div>
             )}
           </div>
 
@@ -444,21 +474,6 @@ export const QuestionEditor = ({
               <EditorContent editor={editor} />
             </div>
           </div>
-
-          {mode === 'edit' && (
-            <div className='flex justify-end'>
-              <Button
-                type='button'
-                icon={RiSaveLine}
-                iconPosition='right'
-                disabled={!detailsDirty}
-                isLoading={isSavingQuestion}
-                onClick={saveDetails}
-              >
-                Save question
-              </Button>
-            </div>
-          )}
         </div>
       </section>
 
@@ -476,32 +491,13 @@ export const QuestionEditor = ({
 
         <div className='mt-4'>
           <SignatureEditor
-            signature={signature}
-            onChange={(s) => {
-              setSignature(s);
-              setSignatureDirty(true);
-            }}
-            starterOverrides={starterOverrides}
-            onStarterOverridesChange={(o) => {
-              setStarterOverrides(o);
-              setSignatureDirty(true);
-            }}
+            signature={draft.signature}
+            onChange={setSignature}
+            starterOverrides={draft.starterOverrides}
+            onStarterOverridesChange={(starterOverrides) =>
+              setDraft((d) => ({ ...d, starterOverrides }))
+            }
           />
-
-          {mode === 'edit' && (
-            <div className='mt-4 flex justify-end'>
-              <Button
-                type='button'
-                icon={RiSaveLine}
-                iconPosition='right'
-                disabled={!signatureDirty}
-                isLoading={isSavingQuestion}
-                onClick={requestSaveSignature}
-              >
-                Save signature
-              </Button>
-            </div>
-          )}
         </div>
       </section>
 
@@ -521,66 +517,50 @@ export const QuestionEditor = ({
             type='button'
             variant='secondary'
             icon={RiAddLine}
-            onClick={async () => {
-              if (mode === 'create' || !signatureIsSet) return;
-              try {
-                const created = await callTestCaseCreate({
-                  label: '',
-                  args: signature.parameters.map((p) => defaultForType(p.type)),
-                  expectedReturn: defaultForType(signature.returnType),
-                  isHidden: false,
-                  position: testCases.length,
-                });
-                const newId = (created as { id?: string }).id;
-                if (newId) setExpandedTcId(newId);
-              } catch {
-                // The mutation already toasts the reason.
-              }
-            }}
-            disabled={mode === 'create' || !signatureIsSet || tcCreating}
-            isLoading={tcCreating}
+            onClick={addTestCase}
+            disabled={!signatureIsSet}
           >
             Add case
           </Button>
         </div>
 
+        {casesToReview > 0 && (
+          <div className='flex items-start gap-2 px-3 py-2 mt-4 rounded border border-red-200 bg-red-50 text-sm text-red-800'>
+            <RiAlertLine className='size-4 mt-0.5 shrink-0' />
+            <p>
+              The signature changed, so {pluralize(casesToReview, 'test case')} got default values
+              for the parts that changed. Open {casesToReview === 1 ? 'it' : 'each one'} to set the
+              right values.
+            </p>
+          </div>
+        )}
+
         <div className='mt-4'>
-          {mode === 'create' ? (
-            <MutedPlaceholder>Save the question first to add test cases.</MutedPlaceholder>
-          ) : !signatureIsSet ? (
+          {!signatureIsSet ? (
             <MutedPlaceholder>
               Define the function signature first. Test cases need typed args.
             </MutedPlaceholder>
-          ) : testCases.length === 0 ? (
+          ) : draft.testCases.length === 0 ? (
             <MutedPlaceholder>No test cases yet. Add one to validate solutions.</MutedPlaceholder>
           ) : (
             <div className='space-y-2'>
-              {testCases.map((tc, i) => (
+              {draft.testCases.map((tc, i) => (
                 <TestCaseRow
-                  key={tc.id}
+                  key={tc.key}
                   index={i}
                   testCase={tc}
-                  signature={{
-                    functionName: signature.functionName,
-                    parameters: signature.parameters,
-                    returnType: signature.returnType,
+                  signature={draft.signature}
+                  isExpanded={expandedKey === tc.key}
+                  onExpand={() => setExpandedKey(tc.key)}
+                  onCollapse={() => setExpandedKey(null)}
+                  onDone={(values) => {
+                    updateTestCase(tc.key, values);
+                    setExpandedKey(null);
                   }}
-                  isExpanded={expandedTcId === tc.id}
-                  isSaving={tcUpdating}
-                  onExpand={() => setExpandedTcId(tc.id)}
-                  onCollapse={() => setExpandedTcId(null)}
-                  onSave={async (draft) => {
-                    try {
-                      await callTestCaseUpdate({
-                        testCaseId: tc.id,
-                        data: draft,
-                      });
-                      setExpandedTcId(null);
-                    } catch {
-                      // The mutation already toasts the reason.
-                    }
+                  onDelete={() => {
+                    removeTestCase(tc.key);
+                    if (expandedKey === tc.key) setExpandedKey(null);
                   }}
-                  onDelete={async () => setPendingDeleteTcId(tc.id)}
                 />
               ))}
             </div>
@@ -588,43 +568,66 @@ export const QuestionEditor = ({
         </div>
       </section>
 
-      <ConfirmDeleteDialog
-        open={confirmSignatureOpen}
-        onOpenChange={setConfirmSignatureOpen}
-        onConfirm={async () => {
-          setConfirmSignatureOpen(false);
-          await saveSignature();
-        }}
-        title='Delete all test cases?'
-        description={`This signature change makes the existing ${pluralize(testCases.length, 'test case')} invalid, so saving deletes them. You'll need to add new ones. Past candidates' results are kept.`}
-        confirmLabel='Save and delete tests'
-        isLoading={isSavingQuestion}
-      />
+      <Dialog open={reviewPromptOpen} onOpenChange={setReviewPromptOpen}>
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle>Save without checking the test cases?</DialogTitle>
+            <DialogDescription>
+              {pluralize(casesToReview, 'test case')} got default values when the signature changed,
+              so the expected results are probably wrong.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant='secondary' onClick={() => setReviewPromptOpen(false)}>
+              Check them first
+            </Button>
+            <Button
+              onClick={() => {
+                setReviewPromptOpen(false);
+                save();
+              }}
+            >
+              Save anyway
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDeleteDialog
-        open={pendingDeleteTcId !== null}
-        onOpenChange={(open) => !open && setPendingDeleteTcId(null)}
-        onConfirm={async () => {
-          const id = pendingDeleteTcId;
-          setPendingDeleteTcId(null);
-          if (!id) return;
-          try {
-            await callTestCaseDelete(id);
-            if (expandedTcId === id) setExpandedTcId(null);
-          } catch {
-            // The mutation already toasts the reason.
-          }
-        }}
-        title='Delete test case?'
-        description="New submissions won't be checked against it. Past candidates' results are kept."
+        open={blocker.status === 'blocked'}
+        onOpenChange={(open) => !open && blocker.reset?.()}
+        onConfirm={() => blocker.proceed?.()}
+        title='Leave without saving?'
+        description="Your changes to this question haven't been saved and will be lost."
+        confirmLabel='Discard changes'
       />
     </div>
   );
 };
 
-// ===== Sub-components =====
+// ===== Helpers =====
 
 const pluralize = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/**
+ * Keeps a test case usable after a signature edit: args whose parameter kept
+ * its position and type stay, everything else gets a default and the case is
+ * flagged for review. Renaming a parameter or the function changes nothing.
+ */
+function fitToSignature(tc: DraftTestCase, prev: Signature, next: Signature): DraftTestCase {
+  let changed = prev.parameters.length !== next.parameters.length;
+  const args = next.parameters.map((p, i) => {
+    if (prev.parameters[i]?.type === p.type && i < tc.args.length) return tc.args[i];
+    changed = true;
+    return defaultForType(p.type);
+  });
+  let expectedReturn = tc.expectedReturn;
+  if (prev.returnType !== next.returnType) {
+    expectedReturn = defaultForType(next.returnType);
+    changed = true;
+  }
+  return changed ? { ...tc, args, expectedReturn, needsReview: true } : tc;
+}
 
 const UsageNotice = ({ context, usage }: { context: Context; usage: QuestionUsage }) => {
   // Inside an assessment the count includes the assessment being edited.
