@@ -14,8 +14,11 @@ interface TemplatePickerProps {
   onUse: (template: QuestionTemplate) => Promise<unknown>;
 }
 
-const signatureOf = (t: QuestionTemplate) =>
-  `${t.functionName}(${t.parameters.map((p) => p.name).join(', ')})`;
+const summaryOf = (t: QuestionTemplate) => {
+  if (t.kind === 'written') return 'Written answer';
+  if (t.testCaseCount === 0) return 'Code · graded by hand';
+  return `${t.functionName}(${t.parameters.map((p) => p.name).join(', ')}) · ${t.testCaseCount} tests`;
+};
 
 const formatCall = (functionName: string, args: unknown[]) =>
   `${functionName}(${args.map((a) => JSON.stringify(a)).join(', ')})`;
@@ -88,9 +91,7 @@ export const TemplatePicker = ({ actionLabel, onUse }: TemplatePickerProps) => {
                       <RiCheckLine className='size-4 shrink-0 text-green-600' />
                     )}
                   </div>
-                  <div className='text-sm text-gray-500 truncate'>
-                    <code>{signatureOf(t)}</code> · {t.testCaseCount} tests
-                  </div>
+                  <div className='text-sm text-gray-500 truncate'>{summaryOf(t)}</div>
                 </button>
               </li>
             ))
@@ -103,28 +104,34 @@ export const TemplatePicker = ({ actionLabel, onUse }: TemplatePickerProps) => {
           <div className='flex-1 overflow-y-auto'>
             <h2 className='px-4 pt-4 text-lg font-semibold text-gray-900'>{selected.title}</h2>
             <TemplateDescription description={selected.description} />
-            <div className='px-4 pb-4'>
-              <h3 className='text-sm font-semibold text-gray-900 mb-2'>Example tests</h3>
-              <ul className='space-y-1.5'>
-                {selected.exampleTestCases.map((tc, i) => (
-                  <li
-                    // biome-ignore lint/suspicious/noArrayIndexKey: examples have no id and never reorder
-                    key={i}
-                    className='font-mono text-sm bg-gray-50 border border-gray-200 rounded px-2 py-1.5 break-all'
-                  >
-                    {formatCall(selected.functionName, tc.args)} →{' '}
-                    {JSON.stringify(tc.expectedReturn)}
-                  </li>
-                ))}
-              </ul>
-              {selected.hiddenTestCaseCount > 0 && (
-                <p className='flex items-center gap-1.5 mt-2 text-sm text-gray-500'>
-                  <RiEyeOffLine className='size-4' />
-                  Plus {selected.hiddenTestCaseCount} hidden test
-                  {selected.hiddenTestCaseCount === 1 ? '' : 's'} that candidates don't see.
-                </p>
-              )}
-            </div>
+            {selected.testCaseCount === 0 ? (
+              <p className='px-4 pb-4 text-sm text-gray-500'>
+                No tests: you score each answer by hand.
+              </p>
+            ) : (
+              <div className='px-4 pb-4'>
+                <h3 className='text-sm font-semibold text-gray-900 mb-2'>Example tests</h3>
+                <ul className='space-y-1.5'>
+                  {selected.exampleTestCases.map((tc, i) => (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: examples have no id and never reorder
+                      key={i}
+                      className='font-mono text-sm bg-gray-50 border border-gray-200 rounded px-2 py-1.5 break-all'
+                    >
+                      {formatCall(selected.functionName, tc.args)} →{' '}
+                      {JSON.stringify(tc.expectedReturn)}
+                    </li>
+                  ))}
+                </ul>
+                {selected.hiddenTestCaseCount > 0 && (
+                  <p className='flex items-center gap-1.5 mt-2 text-sm text-gray-500'>
+                    <RiEyeOffLine className='size-4' />
+                    Plus {selected.hiddenTestCaseCount} hidden test
+                    {selected.hiddenTestCaseCount === 1 ? '' : 's'} that candidates don't see.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           <div className='flex items-center justify-between gap-3 border-t border-gray-200 p-3'>
             <MutedText>You get your own copy to edit.</MutedText>

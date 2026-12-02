@@ -38,7 +38,7 @@ export const useStartAssessment = (subId: string, token: string) => {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: async ({ selectedLanguage }: { selectedLanguage: string }) => {
+    mutationFn: async ({ selectedLanguage }: { selectedLanguage?: string }) => {
       const response = await apiClient.assessments[':subId'].take.start.$post({
         param: { subId },
         query: { token },

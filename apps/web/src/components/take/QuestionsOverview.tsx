@@ -7,25 +7,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@coderscreen/ui/dialog';
-import { RiCodeLine, RiSendPlaneLine } from '@remixicon/react';
+import { RiCodeLine, RiFileTextLine, RiSendPlaneLine } from '@remixicon/react';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTakeAssessment } from '@/contexts/TakeAssessmentContext';
 import { useSubmitAssessment } from '@/query/candidateAssessment.query';
 
-type Progress = 'submitted' | 'draft' | 'not_started';
+type Progress = 'submitted' | 'draft' | 'answered' | 'not_started';
 
 const PROGRESS_LABELS: Record<Progress, string> = {
   submitted: 'Submitted',
   draft: 'Draft',
+  answered: 'Answered',
   not_started: 'Not started',
 };
 
 const PROGRESS_STYLES: Record<Progress, string> = {
   submitted: 'bg-green-50 text-green-700',
   draft: 'bg-blue-50 text-blue-700',
+  answered: 'bg-green-50 text-green-700',
   not_started: 'bg-gray-100 text-gray-500',
 };
+
+const isHandGraded = (q: unknown) => (q as { gradedBy?: string }).gradedBy === 'hand';
+const isWritten = (q: unknown) => (q as { kind?: string }).kind === 'written';
 
 export const QuestionsOverview = () => {
   const { assessment, submission, getCode, saveCurrentCode, refetch, subId, token } =
@@ -41,10 +46,11 @@ export const QuestionsOverview = () => {
   // from the starter for the selected language. With per-language buffers, the
   // comparison happens against the resolved starter for that language.
   const isStarted = (questionId: string) => {
-    if (!selectedLanguage) return false;
     const code = getCode(questionId);
     if (!code) return false;
     const question = questions.find((q) => q.id === questionId);
+    if (isWritten(question)) return code.trim().length > 0;
+    if (!selectedLanguage) return false;
     const resolved =
       (question as { resolvedStarterCode?: Record<string, string> } | undefined)
         ?.resolvedStarterCode ?? {};
@@ -53,9 +59,12 @@ export const QuestionsOverview = () => {
   };
 
   const questionProgress = (q: (typeof questions)[number]): Progress => {
+    // Answers graded by hand are only ever saved, never submitted on their own.
+    if (isHandGraded(q)) return isStarted(q.id) ? 'answered' : 'not_started';
     if (q.bestScore !== null && q.maxScore !== null) return 'submitted';
     return isStarted(q.id) ? 'draft' : 'not_started';
   };
+  const hasTested = questions.some((q) => !isHandGraded(q));
   const untouched = questions.filter((q) => questionProgress(q) === 'not_started');
 
   const handleSelectQuestion = (questionId: string) => {
@@ -87,7 +96,7 @@ export const QuestionsOverview = () => {
         <div className='max-w-3xl mx-auto px-6 py-10'>
           <h1 className='text-xl font-semibold text-gray-900 mb-1'>Questions</h1>
           <p className='text-gray-500 mb-6'>
-            Click a question to start coding. You can switch between questions at any time.
+            Click a question to start. You can switch between questions at any time.
           </p>
 
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8'>
@@ -119,7 +128,11 @@ export const QuestionsOverview = () => {
                       </span>
                       <span className='font-medium text-gray-900'>{q.title}</span>
                     </div>
-                    <RiCodeLine className='size-5 text-gray-300 group-hover:text-blue-400 transition-colors mt-1' />
+                    {isWritten(q) ? (
+                      <RiFileTextLine className='size-5 text-gray-300 group-hover:text-blue-400 transition-colors mt-1' />
+                    ) : (
+                      <RiCodeLine className='size-5 text-gray-300 group-hover:text-blue-400 transition-colors mt-1' />
+                    )}
                   </div>
                   <div className='mt-3 ml-10 flex items-center gap-2'>
                     <span
@@ -127,11 +140,15 @@ export const QuestionsOverview = () => {
                     >
                       {PROGRESS_LABELS[progress]}
                     </span>
-                    <span
-                      className={`inline-flex items-center text-sm font-medium px-2.5 py-0.5 rounded-full ${scorePillClass}`}
-                    >
-                      {hasSubmission ? `Best: ${bestScore}/${maxScore}` : '-'}
-                    </span>
+                    {isHandGraded(q) ? (
+                      <span className='text-sm text-gray-500'>Reviewed by the team</span>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center text-sm font-medium px-2.5 py-0.5 rounded-full ${scorePillClass}`}
+                      >
+                        {hasSubmission ? `Best: ${bestScore}/${maxScore}` : '-'}
+                      </span>
+                    )}
                   </div>
                 </button>
               );
@@ -151,9 +168,10 @@ export const QuestionsOverview = () => {
           <DialogHeader>
             <DialogTitle>Submit assessment?</DialogTitle>
             <DialogDescription>
-              This ends the assessment. Your latest code on each question is graded against all
-              tests, and your best result per question counts, whether it's an answer you submitted
-              or your latest code. You won't be able to change anything after this.
+              {hasTested
+                ? "This ends the assessment. Your latest code on each question is graded against all tests, and your best result per question counts, whether it's an answer you submitted or your latest code. "
+                : 'This ends the assessment and sends your answers to the team. '}
+              You won't be able to change anything after this.
             </DialogDescription>
           </DialogHeader>
           {untouched.length > 0 && (

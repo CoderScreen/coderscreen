@@ -22,6 +22,13 @@
       "when": 1795893621920,
       "tag": "0002_final_grading",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796179527530,
+      "tag": "0003_hand_graded_questions",
+      "breakpoints": true
     }
   ]
 }

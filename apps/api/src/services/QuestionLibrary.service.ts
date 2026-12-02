@@ -2,7 +2,7 @@ import { generateId, Id } from '@coderscreen/common/id';
 import type { Parameter, TypeString } from '@coderscreen/common/types';
 import { assessmentQuestionTable } from '@coderscreen/db/assessmentQuestion.db';
 import { assessmentSubmissionTable } from '@coderscreen/db/assessmentSubmission.db';
-import { questionLibraryTable } from '@coderscreen/db/questionLibrary.db';
+import { type QuestionKind, questionLibraryTable } from '@coderscreen/db/questionLibrary.db';
 import { questionLibraryTestCaseTable } from '@coderscreen/db/questionLibraryTestCase.db';
 import { questionSubmissionTable } from '@coderscreen/db/questionSubmission.db';
 import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
@@ -141,6 +141,7 @@ export class QuestionLibraryService {
       return {
         id: t.id,
         title: t.title,
+        kind: t.kind,
         description: t.description,
         functionName: t.functionName,
         parameters: t.parameters,
@@ -187,7 +188,9 @@ export class QuestionLibraryService {
         organizationId: orgId,
         createdByUserId: user.id,
         title: template.title,
+        kind: template.kind,
         description: template.description,
+        referenceAnswer: template.referenceAnswer,
         functionName: template.functionName,
         parameters: template.parameters,
         returnType: template.returnType,
@@ -291,6 +294,7 @@ export class QuestionLibraryService {
     }
 
     const nextSignature = {
+      kind: fields.kind ?? current.kind,
       functionName: fields.functionName ?? current.functionName,
       parameters: (fields.parameters ?? current.parameters) as Parameter[],
       returnType: (fields.returnType ?? current.returnType) as TypeString,
@@ -303,15 +307,17 @@ export class QuestionLibraryService {
       if (
         !testCases &&
         // Without a replacement list, cases that no longer fit the signature
-        // can't be kept, so they go in the same transaction.
-        signatureChangesInvalidateTestCases(
-          {
-            functionName: current.functionName,
-            parameters: current.parameters,
-            returnType: current.returnType,
-          },
-          nextSignature
-        )
+        // (or a question that became written) can't be kept, so they go in
+        // the same transaction.
+        (nextSignature.kind === 'written' ||
+          signatureChangesInvalidateTestCases(
+            {
+              functionName: current.functionName,
+              parameters: current.parameters,
+              returnType: current.returnType,
+            },
+            nextSignature
+          ))
       ) {
         await tx
           .delete(questionLibraryTestCaseTable)
@@ -397,6 +403,7 @@ export class QuestionLibraryService {
       )
       .then((r) => (r.length > 0 ? r[0] : null));
     if (!question) throw new HTTPException(404, { message: 'Question not found' });
+    assertCanHaveTests(question);
 
     validateTestCaseShape(
       { parameters: question.parameters, returnType: question.returnType },
@@ -479,6 +486,25 @@ export class QuestionLibraryService {
 
 type Tx = Pick<PostgresJsDatabase, 'select' | 'insert' | 'update' | 'delete'>;
 
+type TestableQuestion = {
+  kind: QuestionKind;
+  functionName: string;
+  parameters: Parameter[];
+  returnType: TypeString;
+};
+
+/** Tests call a function, so written questions and questions without one can't have any. */
+export function assertCanHaveTests(question: Pick<TestableQuestion, 'kind' | 'functionName'>) {
+  if (question.kind === 'written') {
+    throw new HTTPException(400, {
+      message: "Written questions are graded by hand and can't have test cases",
+    });
+  }
+  if (!question.functionName) {
+    throw new HTTPException(400, { message: 'Add a function name before adding test cases' });
+  }
+}
+
 /**
  * Makes a question's test cases match `cases` exactly: cases with a known id
  * are updated, the rest are inserted, and any not in the list are deleted.
@@ -488,9 +514,10 @@ type Tx = Pick<PostgresJsDatabase, 'select' | 'insert' | 'update' | 'delete'>;
 export async function replaceTestCases(
   tx: Tx,
   questionId: Id<'questionLibrary'>,
-  signature: { parameters: Parameter[]; returnType: TypeString },
+  signature: TestableQuestion,
   cases: QuestionTestCaseInput[]
 ) {
+  if (cases.length > 0) assertCanHaveTests(signature);
   cases.forEach((tc, i) => {
     try {
       validateTestCaseShape(signature, tc.args, tc.expectedReturn);

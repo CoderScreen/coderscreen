@@ -53,6 +53,12 @@ export const UpdateAssessmentSchema = z.object({
 
 const IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
+// Empty means no function: the candidate starts from a blank editor and the
+// question is graded by hand. Test cases need a function name.
+const FunctionNameSchema = z.union([z.literal(''), z.string().regex(IDENT_RE)]);
+const QuestionKindSchema = z.enum(['code', 'written']);
+const ReferenceAnswerSchema = z.string().max(20000).nullable();
+
 export const TypeStringSchema = z.string().regex(/^(string|int|float|bool|null|object|array<.+>)$/);
 
 export const ParameterSchema = z.object({
@@ -79,6 +85,8 @@ export const AssessmentQuestionSchema = z.object({
   // Flattened from library question
   title: z.string().min(1).max(200),
   description: z.record(z.any()),
+  kind: QuestionKindSchema,
+  referenceAnswer: z.string().nullable(),
   functionName: z.string(),
   parameters: z.array(ParameterSchema),
   returnType: TypeStringSchema,
@@ -92,9 +100,11 @@ export const CreateQuestionSchema = z.object({
   position: z.number().int().min(0),
   points: z.number().int().min(0).max(10000).optional().default(100),
   timeLimitSeconds: z.number().int().positive().nullable().optional().default(null),
-  functionName: z.string().min(1).regex(IDENT_RE),
+  kind: QuestionKindSchema.optional().default('code'),
+  referenceAnswer: ReferenceAnswerSchema.optional().default(null),
+  functionName: FunctionNameSchema.optional().default(''),
   parameters: z.array(ParameterSchema).max(10).optional().default([]),
-  returnType: TypeStringSchema,
+  returnType: TypeStringSchema.optional().default('null'),
   starterCode: StarterCodeMapSchema.optional().default({}),
   testCases: QuestionTestCasesSchema.optional(),
 });
@@ -105,7 +115,9 @@ export const UpdateQuestionSchema = z.object({
   position: z.number().int().min(0).optional(),
   points: z.number().int().min(0).max(10000).optional(),
   timeLimitSeconds: z.number().int().positive().nullable().optional(),
-  functionName: z.string().min(1).regex(IDENT_RE).optional(),
+  kind: QuestionKindSchema.optional(),
+  referenceAnswer: ReferenceAnswerSchema.optional(),
+  functionName: FunctionNameSchema.optional(),
   parameters: z.array(ParameterSchema).max(10).optional(),
   returnType: TypeStringSchema.optional(),
   starterCode: StarterCodeMapSchema.optional(),
@@ -250,7 +262,8 @@ export const GradeSubmissionSchema = z.object({
 // === Candidate-Facing Schemas ===
 
 export const StartAssessmentSchema = z.object({
-  selectedLanguage: AssessmentLanguageSchema,
+  // Optional only when every question is a written answer.
+  selectedLanguage: AssessmentLanguageSchema.optional(),
 });
 
 export const SaveCodeSchema = z.object({

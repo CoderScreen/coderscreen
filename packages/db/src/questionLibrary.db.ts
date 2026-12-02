@@ -5,6 +5,9 @@ import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzl
 import type { AssessmentLanguage } from './assessment.db';
 import { organization, user } from './user.db';
 
+/** `written` questions get a text answer and are always graded by hand. */
+export type QuestionKind = 'code' | 'written';
+
 export const questionLibraryTable = pgTable(
   'question_library',
   {
@@ -20,7 +23,10 @@ export const questionLibraryTable = pgTable(
     }),
     createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
+    kind: text('kind').$type<QuestionKind>().notNull().default('code'),
     description: jsonb('description').$type<Record<string, unknown>>().notNull(),
+    // What a good answer looks like. Only the hiring team ever sees it.
+    referenceAnswer: text('reference_answer'),
     functionName: text('function_name').notNull().default(''),
     parameters: jsonb('parameters').$type<Parameter[]>().notNull().default([]),
     returnType: text('return_type').$type<TypeString>().notNull().default('null'),

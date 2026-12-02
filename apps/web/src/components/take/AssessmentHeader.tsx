@@ -14,9 +14,11 @@ import { useTakeAssessment } from '@/contexts/TakeAssessmentContext';
 
 interface AssessmentHeaderProps {
   mode: 'overview' | 'coding';
+  /** The open question is scored by the team, not by tests. */
+  gradedByHand?: boolean;
 }
 
-export const AssessmentHeader = ({ mode }: AssessmentHeaderProps) => {
+export const AssessmentHeader = ({ mode, gradedByHand = false }: AssessmentHeaderProps) => {
   const { assessment, submission, timeRemainingMs, isSaving, saveCurrentCode, subId, token } =
     useTakeAssessment();
   const [showBackDialog, setShowBackDialog] = useState(false);
@@ -88,8 +90,9 @@ export const AssessmentHeader = ({ mode }: AssessmentHeaderProps) => {
           <DialogHeader>
             <DialogTitle>Back to questions?</DialogTitle>
             <DialogDescription>
-              Your code is saved and will be here when you come back. When you finish, your latest
-              code on every question is graded automatically.
+              {gradedByHand
+                ? 'Your answer is saved and will be here when you come back. The team reviews it after you finish.'
+                : 'Your code is saved and will be here when you come back. When you finish, your latest code on every question is graded automatically.'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className='mt-4'>

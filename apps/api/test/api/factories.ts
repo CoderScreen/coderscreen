@@ -54,12 +54,21 @@ export async function addTestCases(libraryQuestionId: string, count = 4) {
 export async function addQuestion(
   org: TestOrg,
   assessmentId: string,
-  overrides: Partial<NewQuestionLink> & { title?: string } = {}
+  overrides: Partial<NewQuestionLink> & {
+    title?: string;
+    question?: Partial<typeof questionLibraryTable.$inferInsert>;
+  } = {}
 ) {
-  const { title = 'Two Sum', ...link } = overrides;
+  const { title = 'Two Sum', question: questionFields = {}, ...link } = overrides;
   const [question] = await db()
     .insert(questionLibraryTable)
-    .values({ id: generateId('questionLibrary'), organizationId: org.id, title, description: {} })
+    .values({
+      id: generateId('questionLibrary'),
+      organizationId: org.id,
+      title,
+      description: {},
+      ...questionFields,
+    })
     .returning();
   const [row] = await db()
     .insert(assessmentQuestionTable)

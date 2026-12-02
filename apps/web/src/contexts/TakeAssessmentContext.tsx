@@ -54,6 +54,9 @@ interface TakeAssessmentProviderProps {
 
 const AUTO_SAVE_DELAY = 3000;
 
+// Written answers don't depend on the programming language.
+const WRITTEN_KEY = 'written';
+
 // Once the deadline passes the server rejects saves, so the debounced auto-save
 // has to be flushed before then or the candidate's last edits are lost. Flush
 // with enough margin to cover the debounce plus the round-trip.
@@ -76,6 +79,18 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
 
   const selectedLanguage = data?.submission?.selectedLanguage ?? '';
 
+  // The buffer a question's draft lives in: one per language for code, a
+  // single one for written answers.
+  const bufferKeyFor = useCallback(
+    (questionId: string) => {
+      const q = data?.assessment?.questions.find((x) => x.id === questionId) as
+        | { kind?: string }
+        | undefined;
+      return q?.kind === 'written' ? WRITTEN_KEY : selectedLanguage;
+    },
+    [data?.assessment?.questions, selectedLanguage]
+  );
+
   // Dirty set keyed as `${questionId}::${language}` — auto-save only flushes
   // entries that are still dirty.
   const dirtyRef = useRef<Set<string>>(new Set());
@@ -86,24 +101,27 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
   // Seed each question's buffer for the currently selected language using the
   // server-side state: persisted code if any, else the resolved starter.
   useEffect(() => {
-    if (!data?.assessment?.questions || !selectedLanguage) return;
+    if (!data?.assessment?.questions) return;
 
     setCodeBuffers((prev) => {
       let changed = false;
       const next: CodeBuffers = { ...prev };
       for (const q of data.assessment.questions) {
+        const key = (q as { kind?: string }).kind === 'written' ? WRITTEN_KEY : selectedLanguage;
+        if (!key) continue;
         const existing = next[q.id] ?? {};
-        if (existing[selectedLanguage] !== undefined) continue;
+        if (existing[key] !== undefined) continue;
         const starter =
-          (q as { resolvedStarterCode?: Record<string, string> }).resolvedStarterCode?.[
-            selectedLanguage
-          ] ?? '';
+          key === WRITTEN_KEY
+            ? ''
+            : ((q as { resolvedStarterCode?: Record<string, string> }).resolvedStarterCode?.[key] ??
+              '');
         // The draft questionSubmission row is pre-created at invite time with
         // an empty `code`, so an empty string means "nothing written yet" —
         // fall back to the resolved starter rather than seeding a blank editor.
         const savedCode = q.questionSubmission?.code;
         const seed = savedCode && savedCode.length > 0 ? savedCode : starter;
-        next[q.id] = { ...existing, [selectedLanguage]: seed };
+        next[q.id] = { ...existing, [key]: seed };
         changed = true;
       }
       return changed ? next : prev;
@@ -194,30 +212,33 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
 
   const getCode = useCallback(
     (questionId: string) => {
-      if (!selectedLanguage) return '';
-      const buffer = codeBuffers[questionId]?.[selectedLanguage];
+      const key = bufferKeyFor(questionId);
+      if (!key) return '';
+      const buffer = codeBuffers[questionId]?.[key];
       if (buffer !== undefined) return buffer;
+      if (key === WRITTEN_KEY) return '';
       const q = data?.assessment?.questions.find((x) => x.id === questionId);
       const starter =
         (q as { resolvedStarterCode?: Record<string, string> } | undefined)?.resolvedStarterCode?.[
-          selectedLanguage
+          key
         ] ?? '';
       return starter;
     },
-    [codeBuffers, selectedLanguage, data?.assessment?.questions]
+    [codeBuffers, bufferKeyFor, data?.assessment?.questions]
   );
 
   const setCode = useCallback(
     (questionId: string, code: string) => {
-      if (!selectedLanguage) return;
+      const key = bufferKeyFor(questionId);
+      if (!key) return;
       setCodeBuffers((prev) => ({
         ...prev,
-        [questionId]: { ...(prev[questionId] ?? {}), [selectedLanguage]: code },
+        [questionId]: { ...(prev[questionId] ?? {}), [key]: code },
       }));
-      dirtyRef.current.add(`${questionId}::${selectedLanguage}`);
+      dirtyRef.current.add(`${questionId}::${key}`);
       scheduleSave();
     },
-    [scheduleSave, selectedLanguage]
+    [scheduleSave, bufferKeyFor]
   );
 
   const resetCodeToStarter = useCallback(
