@@ -1,6 +1,6 @@
 import { EditorContent, useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
 import { useEffect } from 'react';
+import { questionDescriptionExtensions } from '@/components/questions/descriptionExtensions';
 import { tiptapContentClass } from '@/components/room/tiptap/editorStyles';
 
 interface QuestionPanelProps {
@@ -10,11 +10,13 @@ interface QuestionPanelProps {
     description: Record<string, unknown>;
   };
   questionIndex?: number;
+  /** Shown when the candidate starts blank but tests call a specific function. */
+  signatureHint?: string;
 }
 
-export const QuestionPanel = ({ question, questionIndex }: QuestionPanelProps) => {
+export const QuestionPanel = ({ question, questionIndex, signatureHint }: QuestionPanelProps) => {
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: questionDescriptionExtensions,
     content: question.description ?? { type: 'doc', content: [{ type: 'paragraph' }] },
     editable: false,
     editorProps: {
@@ -38,6 +40,11 @@ export const QuestionPanel = ({ question, questionIndex }: QuestionPanelProps) =
           {questionIndex !== undefined ? `${questionIndex + 1}. ` : ''}
           {question.title}
         </h1>
+        {signatureHint && (
+          <p className='mt-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900'>
+            Write this function: <code className='font-mono'>{signatureHint}</code>
+          </p>
+        )}
       </div>
       <EditorContent editor={editor} />
     </div>

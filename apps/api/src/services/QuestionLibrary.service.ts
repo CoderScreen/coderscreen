@@ -195,6 +195,7 @@ export class QuestionLibraryService {
         parameters: template.parameters,
         returnType: template.returnType,
         starterCode: template.starterCode,
+        blankStarter: template.blankStarter,
         timeLimitSeconds: template.timeLimitSeconds,
       })
       .returning()

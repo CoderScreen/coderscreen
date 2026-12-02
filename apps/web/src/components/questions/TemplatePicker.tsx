@@ -3,8 +3,8 @@ import { Input } from '@coderscreen/ui/input';
 import { MutedText } from '@coderscreen/ui/typography';
 import { RiAddLine, RiCheckLine, RiEyeOffLine } from '@remixicon/react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
 import { useEffect, useMemo, useState } from 'react';
+import { questionDescriptionExtensions } from '@/components/questions/descriptionExtensions';
 import { tiptapContentClass } from '@/components/room/tiptap/editorStyles';
 import { cx } from '@/lib/utils';
 import { type QuestionTemplate, useQuestionTemplates } from '@/query/questionLibrary.query';
@@ -159,7 +159,7 @@ export const TemplatePicker = ({ actionLabel, onUse }: TemplatePickerProps) => {
 // Read-only, rendered the way candidates will see it.
 const TemplateDescription = ({ description }: { description: Record<string, unknown> }) => {
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: questionDescriptionExtensions,
     content: description,
     editable: false,
     editorProps: { attributes: { class: tiptapContentClass('px-4 py-3') } },

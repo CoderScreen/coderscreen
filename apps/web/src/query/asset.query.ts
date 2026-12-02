@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { apiClient } from '@/query/client';
+import { throwApiError } from '@/query/error.query';
 
 export const useUploadLogo = () => {
   const mutation = useMutation({
@@ -22,5 +23,25 @@ export const useUploadLogo = () => {
     uploadLogo: mutation.mutateAsync,
     isLoading: mutation.isPending,
     ...mutation,
+  };
+};
+
+export const useUploadQuestionImage = () => {
+  const mutation = useMutation({
+    mutationFn: async (dataUrl: string) => {
+      const response = await apiClient.assets.image.$put({ json: { data: dataUrl } });
+      if (!response.ok) {
+        await throwApiError(response);
+      }
+      return (await response.json()) as { url: string };
+    },
+    meta: {
+      ERROR_MESSAGE: "Couldn't upload the image",
+    },
+  });
+
+  return {
+    uploadImage: mutation.mutateAsync,
+    isUploading: mutation.isPending,
   };
 };

@@ -17,20 +17,22 @@ import { Divider } from '@coderscreen/ui/divider';
 import { SmallHeader } from '@coderscreen/ui/heading';
 import { Input } from '@coderscreen/ui/input';
 import { Label } from '@coderscreen/ui/label';
+import { Switch } from '@coderscreen/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@coderscreen/ui/tabs';
 import { Textarea } from '@coderscreen/ui/textarea';
 import { MutedText } from '@coderscreen/ui/typography';
 import { RiAddLine, RiAlertLine, RiArrowLeftLine, RiSaveLine } from '@remixicon/react';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { EditorContent, useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDeleteDialog } from '@/components/common/ConfirmDeleteDialog';
+import { questionDescriptionExtensions } from '@/components/questions/descriptionExtensions';
 import { SignatureEditor } from '@/components/questions/SignatureEditor';
 import { TestCaseRow, type TestCaseRowData } from '@/components/questions/TestCaseRow';
 import { tiptapContentClass } from '@/components/room/tiptap/editorStyles';
 import { TipTapHeader } from '@/components/room/tiptap/TipTapHeader';
 import { useCreateQuestion, useUpdateQuestion } from '@/query/assessment.query';
+import { useUploadQuestionImage } from '@/query/asset.query';
 import { useCreateQuestionLibrary, useUpdateQuestionLibrary } from '@/query/questionLibrary.query';
 
 type Context = 'library' | 'assessment';
@@ -59,6 +61,7 @@ interface QuestionShape {
   parameters: Parameter[];
   returnType: TypeString;
   starterCode: Partial<Record<FunctionModeLanguage, string>>;
+  blankStarter?: boolean;
   testCases?: SavedTestCase[];
   usage?: QuestionUsage;
 }
@@ -93,6 +96,7 @@ interface Draft {
   referenceAnswer: string;
   signature: Signature;
   starterOverrides: Partial<Record<FunctionModeLanguage, string>>;
+  blankStarter: boolean;
   testCases: DraftTestCase[];
 }
 
@@ -110,6 +114,7 @@ const draftFromQuestion = (question?: QuestionShape): Draft => ({
     returnType: question?.returnType ?? 'null',
   },
   starterOverrides: question?.starterCode ?? {},
+  blankStarter: question?.blankStarter ?? false,
   testCases: [...(question?.testCases ?? [])]
     .sort((a, b) => a.position - b.position)
     .map((tc) => ({
@@ -164,14 +169,44 @@ export const QuestionEditor = ({
   // unsaved-changes prompt doesn't fire.
   const leavingOnPurpose = useRef(false);
 
+  const { uploadImage, isUploading: isUploadingImage } = useUploadQuestionImage();
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  // Paste and drop handlers are set once when the editor is created, so they
+  // reach the latest upload function through a ref.
+  const insertImagesRef = useRef<(files: File[]) => void>(() => {});
+
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: questionDescriptionExtensions,
     content: draft.description,
     editorProps: {
       attributes: { class: tiptapContentClass('p-3 min-h-[160px]') },
+      handlePaste: (_view, event) => {
+        const images = imageFiles(event.clipboardData?.files);
+        if (images.length === 0) return false;
+        insertImagesRef.current(images);
+        return true;
+      },
+      handleDrop: (_view, event, _slice, moved) => {
+        const images = moved ? [] : imageFiles(event.dataTransfer?.files);
+        if (images.length === 0) return false;
+        event.preventDefault();
+        insertImagesRef.current(images);
+        return true;
+      },
     },
     onUpdate: ({ editor }) => setDraft((d) => ({ ...d, description: editor.getJSON() })),
   });
+
+  insertImagesRef.current = (files: File[]) => {
+    for (const file of files) {
+      readAsDataUrl(file)
+        .then((dataUrl) => uploadImage(dataUrl))
+        .then(({ url }) => editor?.chain().focus().setImage({ src: url, alt: file.name }).run())
+        .catch(() => {
+          // The upload already showed what went wrong.
+        });
+    }
+  };
 
   // Take fresh data from the server (after a save, or someone else's edit),
   // but never over edits that haven't been saved.
@@ -220,21 +255,23 @@ export const QuestionEditor = ({
       parameters: draft.signature.parameters,
       returnType: draft.signature.returnType,
       starterCode: draft.starterOverrides,
+      blankStarter: draft.blankStarter,
     };
     const content = { ...details, ...signature, testCases };
 
     // On edit, leave out sections that didn't change, so an old question with
     // something the editor can't save (say, no function name) can still get a
-    // new title. Tests go along with any signature change, since the server
-    // drops tests that no longer fit a signature it gets without them.
+    // new title. Tests go along with any change to the function, since the
+    // server drops tests that no longer fit a signature it gets without them.
     const changed = (pick: (d: Draft) => unknown) =>
       JSON.stringify(pick(draft)) !== JSON.stringify(pick(baseline));
-    const signatureChanged = changed((d) => [d.signature, d.starterOverrides]);
+    const functionChanged = changed((d) => d.signature);
+    const starterChanged = changed((d) => [d.starterOverrides, d.blankStarter]);
     const testsChanged = changed((d) => JSON.parse(savedForm(d)).testCases);
     const update = {
       ...details,
-      ...(signatureChanged && signature),
-      ...((signatureChanged || testsChanged) && { testCases }),
+      ...((functionChanged || starterChanged) && signature),
+      ...((functionChanged || testsChanged) && { testCases }),
     };
 
     try {
@@ -509,8 +546,23 @@ export const QuestionEditor = ({
           <div>
             <Label className='block text-sm font-medium text-gray-700 mb-1.5'>Description</Label>
             <div className='border border-gray-200 rounded-lg overflow-hidden bg-white'>
-              <TipTapHeader editor={editor} />
+              <TipTapHeader
+                editor={editor}
+                onInsertImage={() => imageInputRef.current?.click()}
+                isUploadingImage={isUploadingImage}
+              />
               <EditorContent editor={editor} />
+              <input
+                ref={imageInputRef}
+                type='file'
+                accept='image/png,image/jpeg,image/gif,image/webp'
+                multiple
+                hidden
+                onChange={(e) => {
+                  insertImagesRef.current(imageFiles(e.target.files));
+                  e.target.value = '';
+                }}
+              />
             </div>
           </div>
 
@@ -559,6 +611,28 @@ export const QuestionEditor = ({
                   setDraft((d) => ({ ...d, starterOverrides }))
                 }
               />
+              {signatureIsSet && (
+                // biome-ignore lint/a11y/noLabelWithoutControl: label wraps a Radix Switch (custom control biome can't detect as an input)
+                <label className='mt-3 flex items-start gap-3 cursor-pointer'>
+                  <Switch
+                    checked={draft.blankStarter}
+                    onCheckedChange={(checked) =>
+                      setDraft((d) => ({ ...d, blankStarter: !!checked }))
+                    }
+                    className='mt-0.5'
+                  />
+                  <span>
+                    <span className='block text-sm font-medium text-gray-900'>
+                      Start candidates from a blank editor
+                    </span>
+                    <MutedText>
+                      They write <code>{draft.signature.functionName}</code> themselves instead of
+                      getting the generated stub. Tests still call it, so we show them the
+                      signature.
+                    </MutedText>
+                  </span>
+                </label>
+              )}
             </div>
           </section>
 
@@ -752,3 +826,16 @@ function defaultForType(type: TypeString): unknown {
   if (type.startsWith('array<')) return [];
   return null;
 }
+
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+const imageFiles = (files: FileList | null | undefined) =>
+  Array.from(files ?? []).filter((f) => IMAGE_TYPES.includes(f.type));
+
+const readAsDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });

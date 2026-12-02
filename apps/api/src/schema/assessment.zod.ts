@@ -91,6 +91,7 @@ export const AssessmentQuestionSchema = z.object({
   parameters: z.array(ParameterSchema),
   returnType: TypeStringSchema,
   starterCode: StarterCodeMapSchema,
+  blankStarter: z.boolean(),
   timeLimitSeconds: z.number().int().positive().nullable(),
 });
 
@@ -106,6 +107,7 @@ export const CreateQuestionSchema = z.object({
   parameters: z.array(ParameterSchema).max(10).optional().default([]),
   returnType: TypeStringSchema.optional().default('null'),
   starterCode: StarterCodeMapSchema.optional().default({}),
+  blankStarter: z.boolean().optional().default(false),
   testCases: QuestionTestCasesSchema.optional(),
 });
 
@@ -121,6 +123,7 @@ export const UpdateQuestionSchema = z.object({
   parameters: z.array(ParameterSchema).max(10).optional(),
   returnType: TypeStringSchema.optional(),
   starterCode: StarterCodeMapSchema.optional(),
+  blankStarter: z.boolean().optional(),
   testCases: QuestionTestCasesSchema.optional(),
 });
 

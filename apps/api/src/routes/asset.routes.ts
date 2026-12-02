@@ -45,4 +45,37 @@ export const assetRouter = new Hono<AppContext>()
       const result = await assetService.uploadImage(body.data);
       return ctx.json(result, 201);
     }
-  );
+  )
+  // PUT /assets/image - Upload an image for a question description
+  .put(
+    '/image',
+    describeRoute({
+      description: 'Upload an image to show in a question description',
+      responses: {
+        201: {
+          description: 'Image uploaded',
+          content: { 'application/json': { schema: resolver(AssetSchema) } },
+        },
+        400: { description: 'Not a supported image type' },
+        413: { description: 'Image too large' },
+      },
+    }),
+    zValidator('json', z.object({ data: z.string().describe('Base64 data URL of the image') })),
+    async (ctx) => {
+      const assetService = new AssetService(ctx);
+      const result = await assetService.uploadQuestionImage(ctx.req.valid('json').data);
+      return ctx.json(result, 201);
+    }
+  )
+  // GET /assets/files/:key - Serve an uploaded file. Production serves the
+  // bucket from ASSETS_URL directly; local dev points ASSETS_URL here.
+  .get('/files/:key', async (ctx) => {
+    const object = await ctx.env.ASSETS_BUCKET.get(ctx.req.param('key'));
+    if (!object) return ctx.notFound();
+    return new Response(object.body, {
+      headers: {
+        'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      },
+    });
+  });

@@ -36,11 +36,13 @@ export function isFunctionModeLanguage(language: AssessmentLanguage): boolean {
 export function resolveStarterCode(
   signature: Signature,
   overrides: Partial<Record<AssessmentLanguage, string>>,
-  allowedLanguages: AssessmentLanguage[]
+  allowedLanguages: AssessmentLanguage[],
+  options: { blank?: boolean } = {}
 ): Partial<Record<AssessmentLanguage, string>> {
   const result: Partial<Record<AssessmentLanguage, string>> = {};
-  // No function means no tests and no harness: start blank in any language.
-  if (!signature.functionName) {
+  // No function (so no tests), or the author asked for it: start blank, or
+  // from the author's own starter, in any language.
+  if (!signature.functionName || options.blank) {
     for (const lang of allowedLanguages) result[lang] = overrides[lang] ?? '';
     return result;
   }

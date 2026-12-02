@@ -289,6 +289,19 @@
   font-size: 0.8125rem;
   line-height: 1.5;
 
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0.75rem 0;
+    border-radius: 0.375rem;
+    border: 1px solid var(--color-gray-200, #e5e7eb);
+  }
+
+  &[contenteditable="true"] img.ProseMirror-selectednode {
+    outline: 2px solid #1860fb;
+  }
+
   p {
     margin: 0.5rem 0;
   }

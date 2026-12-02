@@ -103,6 +103,7 @@ const app = new Hono<AppContext>()
         '/rooms/:roomId/public/*',
         '/assessments/:subId/take',
         '/assessments/:subId/take/*',
+        '/assets/files/*',
         '/openapi',
       ],
       authMiddleware
