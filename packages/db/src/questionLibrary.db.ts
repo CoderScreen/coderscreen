@@ -34,6 +34,9 @@ export const questionLibraryTable = pgTable(
       .$type<Partial<Record<AssessmentLanguage, string>>>()
       .notNull()
       .default({}),
+    // Candidates start from an empty editor instead of the generated stub.
+    // Tests still call the function, so they write its signature themselves.
+    blankStarter: boolean('blank_starter').notNull().default(false),
     timeLimitSeconds: integer('time_limit_seconds'),
     isPublic: boolean('is_public').notNull().default(false),
   },

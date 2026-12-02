@@ -78,6 +78,7 @@
     "@tiptap/extension-collaboration": "^2.14.0",
     "@tiptap/extension-collaboration-cursor": "^2.14.0",
     "@tiptap/extension-document": "^2.14.0",
+    "@tiptap/extension-image": "~2.26.4",
     "@tiptap/extension-list-item": "^2.14.0",
     "@tiptap/extension-ordered-list": "^2.14.0",
     "@tiptap/extension-paragraph": "^2.14.0",

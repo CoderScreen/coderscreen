@@ -1153,7 +1153,8 @@ export class AssessmentSubmissionService {
       const resolvedStarterCode = resolveStarterCode(
         signature,
         r.question.starterCode,
-        assessment.allowedLanguages
+        assessment.allowedLanguages,
+        { blank: r.question.blankStarter }
       );
 
       questionsWithData.push({

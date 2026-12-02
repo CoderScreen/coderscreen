@@ -15,6 +15,7 @@ import {
   RiH2,
   RiH3,
   RiHeading,
+  RiImageAddLine,
   RiItalic,
   RiListOrdered,
   RiListUnordered,
@@ -25,7 +26,12 @@ import { cx } from '@/lib/utils';
 
 const BUTTON_CLASSNAME = 'p-1';
 
-export const TipTapHeader = (props: { editor: Editor | null | undefined }) => {
+export const TipTapHeader = (props: {
+  editor: Editor | null | undefined;
+  /** Shows an image button. Only for editors that load the image extension. */
+  onInsertImage?: () => void;
+  isUploadingImage?: boolean;
+}) => {
   const editor = props.editor;
 
   const toggleBold = () => {
@@ -194,6 +200,19 @@ export const TipTapHeader = (props: { editor: Editor | null | undefined }) => {
         >
           <RiListUnordered className='size-4' />
         </Button>
+        {props.onInsertImage && (
+          <Button
+            variant='ghost'
+            onClick={props.onInsertImage}
+            disabled={!editor?.isEditable}
+            isLoading={props.isUploadingImage}
+            className={BUTTON_CLASSNAME}
+            title='Add an image'
+            aria-label='Add an image'
+          >
+            {!props.isUploadingImage && <RiImageAddLine className='size-4' />}
+          </Button>
+        )}
       </div>
     </div>
   );

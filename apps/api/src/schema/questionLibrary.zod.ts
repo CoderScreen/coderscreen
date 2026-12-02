@@ -50,6 +50,7 @@ export const QuestionLibrarySchema = z.object({
   parameters: z.array(ParameterSchema),
   returnType: TypeStringSchema,
   starterCode: StarterCodeMapSchema,
+  blankStarter: z.boolean(),
   timeLimitSeconds: z.number().int().positive().nullable(),
   isPublic: z.boolean(),
   timesTaken: z.number().int().min(0),
@@ -65,6 +66,7 @@ export const CreateQuestionLibrarySchema = z.object({
   parameters: z.array(ParameterSchema).max(10).optional().default([]),
   returnType: TypeStringSchema.optional().default('null'),
   starterCode: StarterCodeMapSchema.optional().default({}),
+  blankStarter: z.boolean().optional().default(false),
   timeLimitSeconds: z.number().int().positive().nullable().optional().default(null),
   testCases: QuestionTestCasesSchema.optional(),
 });
@@ -78,6 +80,7 @@ export const UpdateQuestionLibrarySchema = z.object({
   parameters: z.array(ParameterSchema).max(10).optional(),
   returnType: TypeStringSchema.optional(),
   starterCode: StarterCodeMapSchema.optional(),
+  blankStarter: z.boolean().optional(),
   timeLimitSeconds: z.number().int().positive().nullable().optional(),
   testCases: QuestionTestCasesSchema.optional(),
 });

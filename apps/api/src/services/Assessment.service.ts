@@ -164,6 +164,7 @@ export class AssessmentService {
       parameters: r.question.parameters,
       returnType: r.question.returnType,
       starterCode: r.question.starterCode,
+      blankStarter: r.question.blankStarter,
       timeLimitSeconds: r.question.timeLimitSeconds,
       testCases: testCasesByQuestion.get(r.question.id) || [],
       usage: usageFor(usage, r.question.id),
@@ -346,6 +347,7 @@ export class AssessmentService {
           parameters: values.parameters as Parameter[],
           returnType: values.returnType as TypeString,
           starterCode: values.starterCode,
+          blankStarter: values.blankStarter,
           timeLimitSeconds: values.timeLimitSeconds ?? null,
         })
         .returning()
@@ -381,6 +383,7 @@ export class AssessmentService {
         parameters: libraryQuestion.parameters,
         returnType: libraryQuestion.returnType,
         starterCode: libraryQuestion.starterCode,
+        blankStarter: libraryQuestion.blankStarter,
         timeLimitSeconds: libraryQuestion.timeLimitSeconds,
         ...(savedTestCases && { testCases: savedTestCases }),
       };
@@ -440,6 +443,7 @@ export class AssessmentService {
       parameters: libraryQuestion.parameters,
       returnType: libraryQuestion.returnType,
       starterCode: libraryQuestion.starterCode,
+      blankStarter: libraryQuestion.blankStarter,
       timeLimitSeconds: libraryQuestion.timeLimitSeconds,
     };
   }
@@ -480,6 +484,7 @@ export class AssessmentService {
         parameters: question.parameters,
         returnType: question.returnType,
         starterCode: question.starterCode,
+        blankStarter: question.blankStarter,
         timeLimitSeconds: question.timeLimitSeconds,
       };
     });
@@ -515,6 +520,7 @@ export class AssessmentService {
     if (values.referenceAnswer !== undefined)
       libraryUpdates.referenceAnswer = values.referenceAnswer;
     if (values.starterCode !== undefined) libraryUpdates.starterCode = values.starterCode;
+    if (values.blankStarter !== undefined) libraryUpdates.blankStarter = values.blankStarter;
     if (values.functionName !== undefined) libraryUpdates.functionName = values.functionName;
     if (values.parameters !== undefined)
       libraryUpdates.parameters = values.parameters as Parameter[];
@@ -599,6 +605,7 @@ export class AssessmentService {
         parameters: libraryQuestion.parameters,
         returnType: libraryQuestion.returnType,
         starterCode: libraryQuestion.starterCode,
+        blankStarter: libraryQuestion.blankStarter,
         timeLimitSeconds: libraryQuestion.timeLimitSeconds,
         ...(savedTestCases && { testCases: savedTestCases }),
       };

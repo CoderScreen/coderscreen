@@ -1,0 +1,1 @@
+ALTER TABLE "question_library" ADD COLUMN "blank_starter" boolean DEFAULT false NOT NULL;

@@ -49,7 +49,7 @@ interface AssessmentCodingViewProps {
 }
 
 export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) => {
-  const { assessment, getCode, setCode, subId, token, isSaving, organizationName } =
+  const { assessment, submission, getCode, setCode, subId, token, isSaving, organizationName } =
     useTakeAssessment();
   const { runTests, isRunning } = useRunTests(subId, token);
   const { submitCode, isSubmitting } = useSubmitCode(subId, token);
@@ -130,6 +130,16 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
 
   const testCases = question.testCases ?? [];
 
+  // Tests call the function by name, so a candidate who starts blank needs to
+  // know its signature.
+  const starter = (question.resolvedStarterCode as Record<string, string> | undefined)?.[
+    submission?.selectedLanguage ?? ''
+  ];
+  const signatureHint =
+    question.gradedBy !== 'hand' && question.functionName && starter === ''
+      ? `${question.functionName}(${question.parameters.map((p) => `${p.name}: ${p.type}`).join(', ')}) -> ${question.returnType}`
+      : undefined;
+
   return (
     <div className='h-screen flex flex-col bg-gray-100'>
       <AssessmentHeader mode='coding' gradedByHand={question.gradedBy === 'hand'} />
@@ -139,7 +149,11 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
           {/* Left: Question */}
           <Panel defaultSize={40} minSize={20}>
             <div className='h-full bg-white rounded-lg overflow-hidden border border-gray-200'>
-              <QuestionPanel question={question} questionIndex={questionIndex} />
+              <QuestionPanel
+                question={question}
+                questionIndex={questionIndex}
+                signatureHint={signatureHint}
+              />
             </div>
           </Panel>
 

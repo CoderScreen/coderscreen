@@ -32,9 +32,11 @@ insert into assessments (id, organization_id, created_by_user_id, title, status,
 select 'as_local', 'org_local', id, 'Backend Screen', 'active', 3600
 from "user" where email = 'dev@coderscreen.test';
 
-insert into question_library (id, created_at, updated_at, organization_id, title, description, function_name, return_type)
-values ('ql_two', now(), now(), 'org_local', 'Two Sum', '{}', 'twoSum', 'array<int>'),
-       ('ql_paren', now(), now(), 'org_local', 'Valid Parentheses', '{}', 'isValid', 'bool');
+insert into question_library (id, created_at, updated_at, organization_id, title, description, function_name, parameters, return_type)
+values ('ql_two', now(), now(), 'org_local', 'Two Sum', '{}', 'twoSum',
+        '[{"name":"nums","type":"array<int>"},{"name":"target","type":"int"}]', 'array<int>'),
+       ('ql_paren', now(), now(), 'org_local', 'Valid Parentheses', '{}', 'isValid',
+        '[{"name":"s","type":"string"}]', 'bool');
 insert into assessment_questions (id, created_at, updated_at, assessment_id, organization_id, question_id, position, points)
 values ('aq_two', now(), now(), 'as_local', 'org_local', 'ql_two', 0, 100),
        ('aq_paren', now(), now(), 'as_local', 'org_local', 'ql_paren', 1, 100);

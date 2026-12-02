@@ -2,9 +2,14 @@ import { generateId } from '@coderscreen/common/id';
 import { AssetEntity, assetTable } from '@coderscreen/db/asset.db';
 import { eq } from 'drizzle-orm';
 import { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { useDb } from '@/db/client';
 import { AppContext } from '@/index';
 import { getSession } from '@/lib/session';
+
+// SVG can carry scripts, so question images are limited to raster formats.
+const QUESTION_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const QUESTION_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 export class AssetService {
   constructor(private readonly ctx: Context<AppContext>) {}
@@ -51,6 +56,20 @@ export class AssetService {
     });
 
     return asset;
+  }
+
+  /** An image for a question description, stored in the public assets bucket. */
+  async uploadQuestionImage(base64Data: string) {
+    const contentType = base64Data.match(/^data:([^;]+);base64,/)?.[1];
+    if (!contentType || !QUESTION_IMAGE_TYPES.includes(contentType)) {
+      throw new HTTPException(400, { message: 'Use a PNG, JPEG, GIF or WebP image' });
+    }
+    // Base64 is 4 characters per 3 bytes.
+    const bytes = Math.floor((base64Data.length - base64Data.indexOf(',') - 1) * 0.75);
+    if (bytes > QUESTION_IMAGE_MAX_BYTES) {
+      throw new HTTPException(413, { message: 'Images can be up to 5 MB' });
+    }
+    return this.uploadImage(base64Data);
   }
 
   async deleteAsset(asset: AssetEntity) {

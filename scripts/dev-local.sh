@@ -135,6 +135,7 @@ INFISCAL_DATABASE_URL=${DB_URL}
 INFISCAL_BETTER_AUTH_URL=http://localhost:${API_PORT}/auth
 INFISCAL_RESEND_API_KEY=re_local_disabled
 USE_TUNNEL_FOR_PREVIEW=false
+ASSETS_URL=http://localhost:${API_PORT}/assets/files
 EOF
 
 ENV_FILES=(--env-file "$ENV_DIR/defaults.env")

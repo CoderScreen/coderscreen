@@ -21,4 +21,15 @@ describe('starter code', () => {
 
     expect(starter.python).toContain('def add(a: int) -> int:');
   });
+
+  it('is blank when the author turns the stub off, even with a function', () => {
+    const starter = resolveStarterCode(
+      { functionName: 'add', parameters: [{ name: 'a', type: 'int' }], returnType: 'int' },
+      {},
+      ['python'],
+      { blank: true }
+    );
+
+    expect(starter).toEqual({ python: '' });
+  });
 });
