@@ -80,10 +80,6 @@
 				"class_name": "PrivateRoomServer",
 			},
 			{
-				"name": "WHITEBOARD_DO",
-				"class_name": "WhiteboardDurableObject",
-			},
-			{
 				"name": "CODERSCREEN_MCP",
 				"class_name": "CoderScreenMcp",
 			},
@@ -115,15 +111,16 @@
 			"tag": "v2",
 			"new_sqlite_classes": ["CoderScreenMcp"],
 		},
+		{
+			// The tldraw whiteboard DO. The whiteboard now lives in the room's Yjs doc.
+			"tag": "v3",
+			"deleted_classes": ["WhiteboardDurableObject"],
+		},
 	],
 	"r2_buckets": [
 		{
 			"binding": "ASSETS_BUCKET",
 			"bucket_name": "coderscreen-assets",
-		},
-		{
-			"binding": "WHITEBOARD_ASSETS_BUCKET",
-			"bucket_name": "coderscreen-whiteboard",
 		},
 	],
 	"hyperdrive": [
@@ -161,10 +158,6 @@
 				{
 					"binding": "ASSETS_BUCKET",
 					"bucket_name": "coderscreen-assets-staging",
-				},
-				{
-					"binding": "WHITEBOARD_ASSETS_BUCKET",
-					"bucket_name": "coderscreen-whiteboard-staging",
 				},
 			],
 		},

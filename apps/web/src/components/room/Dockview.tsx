@@ -8,7 +8,7 @@ import {
   RiTerminalLine,
 } from '@remixicon/react';
 import type { DockviewTheme, IDockviewPanelHeaderProps, IDockviewPanelProps } from 'dockview';
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { AiChatView } from '@/components/room/ai-chat/AiChatView';
 import { EditorView } from '@/components/room/editor/EditorView';
 import { CodeOutput } from '@/components/room/output/CodeOutput';
@@ -16,6 +16,8 @@ import { Terminal } from '@/components/room/terminal/Terminal';
 import { InstructionEditor } from '@/components/room/tiptap/InstructionEditor';
 import { NotesEditor } from '@/components/room/tiptap/NotesEditor';
 import { cx } from '@/lib/utils';
+
+const WhiteboardView = lazy(() => import('@/components/room/whiteboard/WhiteboardView'));
 
 export const DOCKVIEW_PANEL_IDS = {
   CODE_EDITOR: 'code-editor',
@@ -89,6 +91,13 @@ export const useDockviewComponents = (isGuest: boolean) =>
       notes: (_: IDockviewPanelProps) => (
         <div className='h-full overflow-y-auto'>
           <NotesEditor />
+        </div>
+      ),
+      whiteboard: (_: IDockviewPanelProps) => (
+        <div className='h-full'>
+          <Suspense fallback={null}>
+            <WhiteboardView />
+          </Suspense>
         </div>
       ),
     }),
