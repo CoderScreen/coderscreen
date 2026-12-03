@@ -52,7 +52,6 @@ export const metadata: Metadata = {
     'collaborative code editor',
     'AI interview assistant',
     'whiteboard interview',
-    'interview playback',
     'developer hiring platform',
     'remote interview tool',
     'code review',
