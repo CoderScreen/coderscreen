@@ -78,6 +78,14 @@ const HostRoomContent = () => {
             });
 
             api.addPanel({
+              id: DOCKVIEW_PANEL_IDS.WHITEBOARD,
+              component: 'whiteboard',
+              title: 'Whiteboard',
+              tabComponent: 'tab',
+              inactive: true,
+            });
+
+            api.addPanel({
               id: DOCKVIEW_PANEL_IDS.TERMINAL,
               component: 'terminal',
               title: 'Terminal',

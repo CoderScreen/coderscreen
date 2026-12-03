@@ -8,7 +8,6 @@ import { z } from 'zod';
 import { getSandboxId } from '@/lib/sandbox';
 import { partyKitMiddleware } from '@/middleware/partyKit.middleware';
 import { publicRoomMiddleware } from '@/middleware/room.middleware';
-import { whiteboardRouter } from '@/routes/room/whiteboard.router';
 import { ensureLspServer, LSP_PORT, LSP_PROCESS_ID, LspLanguageSchema } from '@/sandbox/lspServer';
 import { PreviewService } from '@/sandbox/PreviewService';
 import { PublicRoomSchema, RoomLanguageSchema } from '@/schema/room.zod';
@@ -235,5 +234,4 @@ export const publicRoomRouter = new Hono<AppContext>()
 
       return ctx.json({ message: 'Chat with the AI' });
     }
-  )
-  .route('/whiteboard', whiteboardRouter);
+  );

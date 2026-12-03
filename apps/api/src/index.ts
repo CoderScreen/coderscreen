@@ -1,4 +1,3 @@
-import type { DurableObject } from 'cloudflare:workers';
 import { switchPort } from '@cloudflare/containers';
 import { getSandbox } from '@cloudflare/sandbox';
 import * as Sentry from '@sentry/cloudflare';
@@ -29,7 +28,6 @@ import { webhookRouter } from '@/routes/webhook.routes';
 import { PublicRoomSchema } from '@/schema/room.zod';
 import { AppFactory, appFactoryMiddleware } from '@/services/AppFactory';
 import { auth } from '../better-auth.config';
-import { WhiteboardDurableObject } from './durable-objects/whiteboard.do';
 import { PrivateRoomServer } from './partykit/privateRoom.do';
 import { candidateAssessmentRouter } from './routes/assessment/candidateAssessment.routes';
 import { assessmentRouter, candidateRouter } from './routes/assessment.routes';
@@ -246,21 +244,10 @@ const InstrumentedPrivateRoomServer = Sentry.instrumentDurableObjectWithSentry(
   getSentryOptions,
   PrivateRoomServer
 ) as typeof PrivateRoomServer;
-// WhiteboardDurableObject doesn't extend the `DurableObject` base class, but it
-// has the required `(state, env)` constructor and `fetch` handler, so it's a
-// valid DO at runtime — cast it to satisfy the instrumentation's constraint.
-const InstrumentedWhiteboardDurableObject = Sentry.instrumentDurableObjectWithSentry(
-  getSentryOptions,
-  WhiteboardDurableObject as unknown as new (
-    state: DurableObjectState,
-    env: Env
-  ) => DurableObject<Env>
-) as unknown as typeof WhiteboardDurableObject;
 
 export {
   Sandbox,
   CoderScreenMcp,
   InstrumentedPartyServer as PartyServer,
   InstrumentedPrivateRoomServer as PrivateRoomServer,
-  InstrumentedWhiteboardDurableObject as WhiteboardDurableObject,
 };

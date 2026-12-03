@@ -25,9 +25,7 @@ declare namespace Cloudflare {
 		SANDBOX: DurableObjectNamespace<import("./src/index").Sandbox>;
 		Room: DurableObjectNamespace<import("./src/index").PartyServer>;
 		PrivateRoom: DurableObjectNamespace<import("./src/index").PrivateRoomServer>;
-		WHITEBOARD_DO: DurableObjectNamespace<import("./src/index").WhiteboardDurableObject>;
 		ASSETS_BUCKET: R2Bucket;
-		WHITEBOARD_ASSETS_BUCKET: R2Bucket;
 		API_RATE_LIMITER: RateLimit;
 		HYPERDRIVE?: Hyperdrive;
 		GRADING_QUEUE: Queue<import("./src/jobs").FinalGradingMessage>;
