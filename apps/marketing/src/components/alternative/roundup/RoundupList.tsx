@@ -1,29 +1,23 @@
+import { Frame, SectionHeader } from '@/components/landing/primitives';
 import type { RoundupPage } from '@/lib/roundupConfig';
 import { toolsDatabase } from '@/lib/toolsDatabase';
-import { RoundupSectionHeader } from './RoundupSectionHeader';
 import { ToolCard } from './ToolCard';
 
-interface RoundupListProps {
-  roundup: RoundupPage;
-}
-
-export const RoundupList = ({ roundup }: RoundupListProps) => {
+export const RoundupList = ({ roundup }: { roundup: RoundupPage }) => {
   const tools = roundup.toolSlugs.map((slug) => toolsDatabase[slug]).filter(Boolean);
 
   return (
-    <section>
-      <RoundupSectionHeader
-        title={`The ${tools.length} best ${roundup.competitorName} alternatives in 2026`}
-        subtitle='Ranked and reviewed, with honest pros and cons for each.'
+    <Frame id='reviews'>
+      <SectionHeader
+        eyebrow='Reviews'
+        lead={`The ${tools.length} best ${roundup.competitorName} alternatives in 2026.`}
+        trail='Ranked, with honest pros and cons.'
       />
-
-      <div className='px-6 pb-20'>
-        <div className='max-w-4xl mx-auto space-y-6'>
-          {tools.map((tool, index) => (
-            <ToolCard key={tool.slug} tool={tool} rank={index + 1} />
-          ))}
-        </div>
+      <div className='space-y-4 px-6 pb-20 md:px-10'>
+        {tools.map((tool, index) => (
+          <ToolCard key={tool.slug} tool={tool} rank={index + 1} />
+        ))}
       </div>
-    </section>
+    </Frame>
   );
 };

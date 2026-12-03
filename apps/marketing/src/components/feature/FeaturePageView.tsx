@@ -1,11 +1,11 @@
-import { Button } from '@coderscreen/ui/button';
-import { RiArrowRightLine, RiCheckLine, RiGithubLine } from '@remixicon/react';
+import { RiCheckLine } from '@remixicon/react';
 import type { ReactNode } from 'react';
+import { type FaqItem, FaqSection } from '@/components/common/FaqSection';
 import { MarketingCTA } from '@/components/common/MarketingCTA';
-import { HeroBg } from '@/components/landing/HeroBg';
+import { PageHero } from '@/components/common/PageHero';
 import { LandingPricing } from '@/components/landing/LandingPricing';
-import { siteConfig } from '@/lib/siteConfig';
-import { type FaqItem, FeatureFAQ } from './FeatureFAQ';
+import { Frame, SectionHeader, Surface, sentence, TileGrid } from '@/components/landing/primitives';
+import { cx } from '@/lib/utils';
 
 export interface FeatureSection {
   title: string;
@@ -16,6 +16,7 @@ export interface FeatureSection {
 
 export interface FeatureContent {
   hero: {
+    eyebrow: string;
     title: string;
     subtitle: string;
     description: string;
@@ -33,104 +34,65 @@ export interface FeatureContent {
 
 export const FeaturePageView = ({ content }: { content: FeatureContent }) => {
   return (
-    <div className='min-h-screen max-w-6xl mx-auto border border-y-0'>
-      {/* Hero */}
-      <div className='relative min-h-[70vh] flex items-center justify-center p-6'>
-        <div className='w-full h-full absolute inset-0 overflow-hidden'>
-          <HeroBg />
-        </div>
-        <section className='relative z-10 max-w-4xl mx-auto text-center px-6'>
-          <h1 className='text-5xl md:text-7xl font-bold leading-tighter mb-4'>
-            {content.hero.title}
-          </h1>
-          <p className='text-xl md:text-2xl font-medium mb-4'>{content.hero.subtitle}</p>
-          <p className='text-lg md:text-xl text-muted-foreground max-w-3xl mx-auto leading-relaxed mb-6'>
-            {content.hero.description}
-          </p>
-          <div className='flex flex-col sm:flex-row gap-4 justify-center items-center'>
-            <a href={siteConfig.external.getStarted}>
-              <Button
-                icon={RiArrowRightLine}
-                iconPosition='right'
-                variant='primary'
-                className='px-6 py-2 text-base font-semibold'
-              >
-                Get started for free
-              </Button>
-            </a>
-            <a href={siteConfig.external.githubRepo}>
-              <Button
-                icon={RiGithubLine}
-                variant='secondary'
-                className='px-6 py-2 text-base font-semibold'
-              >
-                Star us on GitHub
-              </Button>
-            </a>
-          </div>
-        </section>
-      </div>
+    <div className='min-h-screen bg-white'>
+      <PageHero
+        eyebrow={content.hero.eyebrow}
+        title={content.hero.title}
+        trail={content.hero.subtitle}
+        description={content.hero.description}
+        secondary={{ href: '#features', label: 'See how it works' }}
+      />
 
-      {/* Value props */}
-      <section className='py-16 px-6 border-t'>
-        <div className='max-w-5xl mx-auto'>
-          <h2 className='text-3xl md:text-4xl font-bold text-center mb-12'>
-            {content.valueProps.title}
-          </h2>
-          <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8'>
-            {content.valueProps.items.map((item) => (
-              <div key={item.title}>
-                <h3 className='text-lg font-semibold mb-2'>{item.title}</h3>
-                <p className='text-muted-foreground leading-relaxed'>{item.description}</p>
+      <Frame>
+        <SectionHeader eyebrow='Why CoderScreen' lead={sentence(content.valueProps.title)} />
+        <TileGrid items={content.valueProps.items} />
+        <div className='h-16' />
+      </Frame>
+
+      <Frame id='features'>
+        <SectionHeader eyebrow='Features' lead={sentence(content.features.title)} />
+        <div className='space-y-20 px-6 pb-24 md:px-10'>
+          {content.features.items.map((feature, index) => (
+            <article
+              key={feature.title}
+              className='grid grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_1.35fr] lg:gap-14'
+            >
+              <div className={cx(index % 2 === 1 && 'lg:order-2')}>
+                <h3 className='text-balance text-2xl font-medium leading-tight tracking-[-0.025em] text-gray-950 md:text-[28px]'>
+                  {feature.title}
+                </h3>
+                <p className='mt-4 text-pretty leading-relaxed text-gray-500'>
+                  {feature.description}
+                </p>
+                {feature.bullets && (
+                  <ul className='mt-6 space-y-2.5'>
+                    {feature.bullets.map((bullet) => (
+                      <li key={bullet} className='flex gap-2.5 text-sm text-gray-700'>
+                        <RiCheckLine
+                          className='mt-0.5 size-4 shrink-0 text-gray-400'
+                          aria-hidden='true'
+                        />
+                        {bullet}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Alternating feature sections */}
-      <section className='py-8 px-6 border-t'>
-        <div className='max-w-5xl mx-auto'>
-          <h2 className='text-3xl md:text-4xl font-bold text-center mb-16'>
-            {content.features.title}
-          </h2>
-          <div className='space-y-20'>
-            {content.features.items.map((feature, index) => (
-              <div
-                key={feature.title}
-                className='grid grid-cols-1 lg:grid-cols-2 gap-10 items-center'
+              <Surface
+                className={cx(
+                  'flex items-center justify-center p-4 md:p-8',
+                  index % 2 === 1 && 'lg:order-1'
+                )}
               >
-                <div className={index % 2 === 1 ? 'lg:order-2' : ''}>
-                  <h3 className='text-2xl font-bold mb-3'>{feature.title}</h3>
-                  <p className='text-muted-foreground leading-relaxed mb-4'>
-                    {feature.description}
-                  </p>
-                  {feature.bullets && (
-                    <ul className='space-y-2'>
-                      {feature.bullets.map((bullet) => (
-                        <li key={bullet} className='flex items-start gap-2'>
-                          <RiCheckLine className='size-5 text-primary shrink-0 mt-0.5' />
-                          <span className='text-sm text-gray-700'>{bullet}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div className={index % 2 === 1 ? 'lg:order-1' : ''}>{feature.visual}</div>
-              </div>
-            ))}
-          </div>
+                {feature.visual}
+              </Surface>
+            </article>
+          ))}
         </div>
-      </section>
+      </Frame>
 
-      <div className='border-t'>
-        <LandingPricing />
-      </div>
-
-      <div className='border-t'>
-        <FeatureFAQ items={content.faq} />
-      </div>
-
+      <LandingPricing framed />
+      <FaqSection items={content.faq} />
       <MarketingCTA />
     </div>
   );

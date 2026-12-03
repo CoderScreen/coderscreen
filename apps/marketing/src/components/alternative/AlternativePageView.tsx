@@ -1,29 +1,62 @@
+import { ComparisonTable } from '@/components/common/ComparisonTable';
+import { FaqSection } from '@/components/common/FaqSection';
 import { MarketingCTA } from '@/components/common/MarketingCTA';
-import { LandingFeatures } from '@/components/landing/LandingFeatures';
-import { LandingUseCases } from '@/components/landing/LandingUseCases';
-import { CompetitorData } from '@/lib/alternativeConfig';
-import { AlternativeComparison } from './AlternativeComparison';
-import { AlternativeFAQ } from './AlternativeFAQ';
-import { AlternativeHero } from './AlternativeHero';
+import { PageHero } from '@/components/common/PageHero';
+import { LandingPlatform } from '@/components/landing/LandingPlatform';
+import { Frame, SectionHeader, sentence, TileGrid } from '@/components/landing/primitives';
+import type { CompetitorData, FeatureComparison } from '@/lib/alternativeConfig';
 import { AlternativeLinks } from './AlternativeLinks';
 import { AlternativePricing } from './AlternativePricing';
-import { AlternativeWhySwitch } from './AlternativeWhySwitch';
 
-interface AlternativePageViewProps {
-  competitor: CompetitorData;
-}
+// Open Source first, then core features, then the rest in their original order.
+const sortFeatures = (features: FeatureComparison[]) =>
+  [...features].sort((a, b) => {
+    if (a.name === 'Open Source') return -1;
+    if (b.name === 'Open Source') return 1;
+    if (a.isCoreFeature && !b.isCoreFeature) return -1;
+    if (!a.isCoreFeature && b.isCoreFeature) return 1;
+    return 0;
+  });
 
-export const AlternativePageView = ({ competitor }: AlternativePageViewProps) => {
+export const AlternativePageView = ({ competitor }: { competitor: CompetitorData }) => {
+  const name = competitor.displayName;
+
   return (
-    <div className='min-h-screen max-w-6xl mx-auto border border border-y-0'>
-      <AlternativeHero competitor={competitor} />
-      <AlternativeWhySwitch competitor={competitor} />
-      <LandingUseCases />
-      <AlternativeComparison competitor={competitor} />
+    <div className='min-h-screen bg-white'>
+      <PageHero
+        eyebrow={`${name} alternative`}
+        title={competitor.hero.title}
+        trail={competitor.hero.subtitle}
+        description={competitor.hero.description}
+        secondary={{ href: '#compare', label: `Compare with ${name}` }}
+      />
+
+      <Frame>
+        <SectionHeader eyebrow='Why switch' lead={sentence(competitor.whySwitch.title)} />
+        <TileGrid items={competitor.whySwitch.reasons} />
+        <div className='h-16' />
+      </Frame>
+
+      <LandingPlatform />
+
+      <Frame id='compare'>
+        <SectionHeader
+          eyebrow='Features'
+          lead={`CoderScreen vs ${name}.`}
+          trail='Feature by feature.'
+        />
+        <ComparisonTable
+          columns={[{ name: 'CoderScreen', highlight: true }, { name }]}
+          rows={sortFeatures(competitor.comparison.features).map((feature) => ({
+            name: feature.name,
+            values: [feature.coderScreenHas, feature.competitorHas],
+          }))}
+        />
+      </Frame>
+
       <AlternativePricing competitor={competitor} />
-      <LandingFeatures />
-      <AlternativeFAQ competitor={competitor} />
-      <AlternativeLinks currentCompetitor={competitor} />
+      <FaqSection items={competitor.faq} />
+      <AlternativeLinks exclude={competitor.slug} />
       <MarketingCTA />
     </div>
   );

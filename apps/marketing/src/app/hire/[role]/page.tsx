@@ -40,20 +40,11 @@ export async function generateMetadata({ params }: RolePageProps): Promise<Metad
       url: pageUrl,
       siteName: 'CoderScreen',
       type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/og-image.png`,
-          width: 1200,
-          height: 630,
-          alt: data.hero.title,
-        },
-      ],
     },
     twitter: {
       card: 'summary_large_image',
       title: data.seo.title,
       description: data.seo.description,
-      images: [`${siteUrl}/og-image.png`],
     },
     robots: {
       index: true,

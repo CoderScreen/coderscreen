@@ -33,11 +33,6 @@ export async function generateMetadata({
 
   const siteUrl = 'https://coderscreen.com';
   const pageUrl = `${siteUrl}/${slug}`;
-  const ogAlt = roundup
-    ? roundup.seo.title
-    : competitor
-      ? `CoderScreen vs ${competitor.displayName}`
-      : 'CoderScreen';
 
   return {
     title: seo.title,
@@ -52,20 +47,11 @@ export async function generateMetadata({
       url: pageUrl,
       siteName: 'CoderScreen',
       type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/og-image.png`,
-          width: 1200,
-          height: 630,
-          alt: ogAlt,
-        },
-      ],
     },
     twitter: {
       card: 'summary_large_image',
       title: seo.title,
       description: seo.description,
-      images: [`${siteUrl}/og-image.png`],
     },
     robots: {
       index: true,

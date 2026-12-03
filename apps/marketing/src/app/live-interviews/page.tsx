@@ -1,10 +1,6 @@
 import type { Metadata } from 'next';
 import { type FeatureContent, FeaturePageView } from '@/components/feature/FeaturePageView';
-import {
-  AIAssistantVisual,
-  LiveInterviewVisual,
-  WhiteboardVisual,
-} from '@/components/landing/FeatureVisuals';
+import { AiChatMini, NotesMini, Screenshot } from '@/components/landing/PlatformVisuals';
 import { buildBreadcrumbSchema } from '@/lib/breadcrumbs';
 
 const SITE_URL = 'https://coderscreen.com';
@@ -13,7 +9,7 @@ const PAGE_URL = `${SITE_URL}/live-interviews`;
 const SEO = {
   title: 'Live Coding Interviews - Collaborative Pair Programming | CoderScreen',
   description:
-    'Run live coding interviews in a shared editor with your candidate. 20+ languages, live output, a whiteboard, and session playback. Start free.',
+    'Run live coding interviews in a shared editor with your candidate. 11 languages, live output, a whiteboard and an AI chat you can watch. Start free.',
   keywords: [
     'live coding interview',
     'collaborative code editor',
@@ -21,7 +17,6 @@ const SEO = {
     'technical interview platform',
     'remote coding interview',
     'real-time code interview',
-    'interview recording playback',
   ],
 };
 
@@ -36,20 +31,11 @@ export const metadata: Metadata = {
     url: PAGE_URL,
     siteName: 'CoderScreen',
     type: 'website',
-    images: [
-      {
-        url: `${SITE_URL}/og-image.png`,
-        width: 1200,
-        height: 630,
-        alt: 'CoderScreen Live Interviews',
-      },
-    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: SEO.title,
     description: SEO.description,
-    images: [`${SITE_URL}/og-image.png`],
   },
   robots: {
     index: true,
@@ -66,6 +52,7 @@ export const metadata: Metadata = {
 
 const content: FeatureContent = {
   hero: {
+    eyebrow: 'Live interviews',
     title: 'Interview like you pair program',
     subtitle: 'Live coding interviews in a shared editor',
     description:
@@ -80,9 +67,9 @@ const content: FeatureContent = {
           'You and the candidate share one editor with live cursors. See how they think and communicate, not just the final answer.',
       },
       {
-        title: '20+ languages',
+        title: '11 languages',
         description:
-          'Interview in whatever language fits the role, with syntax highlighting and autocomplete built in.',
+          'Interview in whatever language fits the role, with syntax highlighting and language-server autocomplete built in.',
       },
       {
         title: 'Run code live',
@@ -92,12 +79,12 @@ const content: FeatureContent = {
       {
         title: 'Review afterward',
         description:
-          'Every session can be played back, so the rest of your team can review the interview without sitting in on it.',
+          'Ended interviews stay open read-only, with the final code, whiteboard and output where you left them, plus your notes.',
       },
       {
         title: 'One tool, not five',
         description:
-          'Editor, whiteboard, AI assistant, and recording in a single product. Nothing to stitch together.',
+          'Editor, whiteboard, AI chat and private notes in a single product. Nothing to stitch together.',
       },
       {
         title: 'Open source',
@@ -115,10 +102,15 @@ const content: FeatureContent = {
           'You and the candidate work in the same editor with live cursors and instant updates. Pair on a problem the way you actually would on the job.',
         bullets: [
           'Live cursors and real-time sync',
-          '20+ languages with highlighting and autocomplete',
+          '11 languages with highlighting and autocomplete',
           'Run code and see output without leaving the page',
         ],
-        visual: <LiveInterviewVisual />,
+        visual: (
+          <Screenshot
+            src='/features/editor.png'
+            alt='A CoderScreen live interview with Python code on the left and program output on the right'
+          />
+        ),
       },
       {
         title: 'A whiteboard for system design',
@@ -129,18 +121,28 @@ const content: FeatureContent = {
           'Great for system design and architecture rounds',
           'Stays in the same session as your coding round',
         ],
-        visual: <WhiteboardVisual />,
+        visual: (
+          <Screenshot
+            src='/features/whiteboard.png'
+            alt='The CoderScreen whiteboard next to the editor, with a system diagram'
+          />
+        ),
       },
       {
-        title: 'AI assistant and private notes',
+        title: 'AI chat and private notes',
         description:
-          'Keep an AI assistant on hand for follow-up questions and jot private notes only your team can see while the interview runs.',
+          'Candidates can use an AI chat the way they would at work, and you see every prompt and answer live. Your notes stay private to your team.',
         bullets: [
           'Private notes the candidate never sees',
-          'AI assistance for follow-ups and hints',
-          'Full session playback to review later',
+          'See every AI prompt and answer as it happens',
+          'Notes stay editable after the interview ends',
         ],
-        visual: <AIAssistantVisual />,
+        visual: (
+          <div className='grid w-full grid-cols-1 justify-items-center gap-4 sm:grid-cols-2'>
+            <NotesMini />
+            <AiChatMini />
+          </div>
+        ),
       },
     ],
   },
@@ -153,12 +155,12 @@ const content: FeatureContent = {
     {
       question: 'Can candidates run their code during the interview?',
       answer:
-        'Yes. Code runs in the session and the output appears instantly across 20+ languages, with no local setup for you or the candidate.',
+        'Yes. Code runs in the session and the output appears for both of you, in any of 11 languages, with no local setup for you or the candidate.',
     },
     {
       question: 'Can I review interviews afterward?',
       answer:
-        'Every session can be played back, so teammates can review how a candidate worked through a problem without having to attend the interview live.',
+        'Yes. Ended interviews stay open in read-only mode, so the final code, whiteboard and output are where you left them. Your notes stay editable, and the summary page keeps the interview details and your final notes.',
     },
     {
       question: 'Is there a whiteboard for system design?',
