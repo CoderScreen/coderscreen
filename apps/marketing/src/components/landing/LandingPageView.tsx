@@ -1,25 +1,21 @@
-import { MarketingCTA } from '@/components/common/MarketingCTA';
-import { LandingFAQ } from '@/components/landing/LandingFAQ';
-// import { LandingFeatures } from '@/components/landing/LandingFeatures';
-import { LandingPlatformFeatures } from '@/components/landing/LandingPlatformFeatures';
-import { LandingPricing } from '@/components/landing/LandingPricing';
-import { LandingUseCases } from '@/components/landing/LandingUseCases';
-import { LandingWorkflow } from '@/components/landing/LandingWorkflow';
+import { LandingCTA } from './LandingCTA';
+import { LandingFAQ } from './LandingFAQ';
 import { LandingHero } from './LandingHero';
+import { LandingIntegrations } from './LandingIntegrations';
+import { LandingPlatform } from './LandingPlatform';
+import { LandingPricing } from './LandingPricing';
+import { LandingSteps } from './LandingSteps';
 
 export const LandingPageView = () => {
   return (
-    <div className='min-h-screen'>
+    <div className='min-h-screen bg-white'>
       <LandingHero />
-      <div className='max-w-6xl mx-auto border border-y-0'>
-        <LandingUseCases />
-        {/* <LandingFeatures /> */}
-        <LandingPlatformFeatures />
-        <LandingWorkflow />
-        <LandingPricing />
-        <LandingFAQ />
-        <MarketingCTA />
-      </div>
+      <LandingPlatform />
+      <LandingSteps />
+      <LandingIntegrations />
+      <LandingPricing framed />
+      <LandingFAQ />
+      <LandingCTA />
     </div>
   );
 };

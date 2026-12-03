@@ -21,9 +21,9 @@ export const MarketingFooter: React.FC = () => {
           <div className='col-span-1 md:col-span-3'>
             <div className='flex items-center mb-4'>
               <Logo className='w-6 h-6 text-primary mr-1' />
-              <h3 className='text-xl font-bold text-gray-900'>CoderScreen</h3>
+              <h3 className='text-lg font-semibold tracking-tight text-gray-950'>CoderScreen</h3>
             </div>
-            <p className='text-gray-600 mb-4 max-w-md'>
+            <p className='text-sm leading-relaxed text-gray-500 mb-4 max-w-sm'>
               The ultimate platform for technical interviews. Conduct real-time coding interviews,
               collaborate with candidates, and make better hiring decisions.
             </p>
@@ -56,12 +56,14 @@ export const MarketingFooter: React.FC = () => {
 
           {/* Navigation Links */}
           <div>
-            <h4 className='text-lg font-semibold mb-4 text-gray-900'>Product</h4>
+            <h4 className='mb-4 text-xs font-medium uppercase tracking-[0.06em] text-gray-500'>
+              Product
+            </h4>
             <ul className='space-y-2'>
               <li>
                 <a
                   href='/live-interviews'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   Live Interviews
                 </a>
@@ -69,7 +71,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/assessments'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   Assessments
                 </a>
@@ -77,7 +79,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <button
                   onClick={() => scrollToSection('pricing')}
-                  className='text-gray-600 hover:text-gray-900 transition-colors text-left w-full'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors text-left w-full'
                   type='button'
                 >
                   Pricing
@@ -86,7 +88,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/blog'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   Blog
                 </a>
@@ -94,7 +96,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/changelog'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   Changelog
                 </a>
@@ -102,7 +104,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/roadmap'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   Roadmap
                 </a>
@@ -110,7 +112,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href={siteConfig.external.getStarted}
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   Get Started
                 </a>
@@ -120,12 +122,14 @@ export const MarketingFooter: React.FC = () => {
 
           {/* Alternative Links */}
           <div>
-            <h4 className='text-lg font-semibold mb-4 text-gray-900'>Alternatives</h4>
+            <h4 className='mb-4 text-xs font-medium uppercase tracking-[0.06em] text-gray-500'>
+              Alternatives
+            </h4>
             <ul className='space-y-2'>
               <li>
                 <a
                   href='/coderpad-alternative'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   vs CoderPad
                 </a>
@@ -133,7 +137,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/hackerrank-alternative'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   vs HackerRank
                 </a>
@@ -141,7 +145,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/codesignal-alternative'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   vs CodeSignal
                 </a>
@@ -149,7 +153,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/coderbyte-alternative'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   vs Coderbyte
                 </a>
@@ -157,7 +161,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/leetcode-alternative'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   vs LeetCode
                 </a>
@@ -165,7 +169,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/karat-alternative'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   vs Karat
                 </a>
@@ -173,7 +177,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/testgorilla-alternative'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   vs TestGorilla
                 </a>
@@ -183,12 +187,14 @@ export const MarketingFooter: React.FC = () => {
 
           {/* Compare Links */}
           <div>
-            <h4 className='text-lg font-semibold mb-4 text-gray-900'>Compare</h4>
+            <h4 className='mb-4 text-xs font-medium uppercase tracking-[0.06em] text-gray-500'>
+              Compare
+            </h4>
             <ul className='space-y-2'>
               <li>
                 <a
                   href='/compare/coderpad-vs-hackerrank'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   CoderPad vs HackerRank
                 </a>
@@ -196,7 +202,7 @@ export const MarketingFooter: React.FC = () => {
               <li>
                 <a
                   href='/compare/coderbyte-vs-hackerrank'
-                  className='text-gray-600 hover:text-gray-900 transition-colors cursor-pointer'
+                  className='text-sm text-gray-600 hover:text-gray-950 transition-colors cursor-pointer'
                 >
                   Coderbyte vs HackerRank
                 </a>

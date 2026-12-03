@@ -1,192 +1,105 @@
 'use client';
 
-import { Button } from '@coderscreen/ui/button';
-import { RiCloseLine, RiGithubFill, RiGithubLine, RiMenuLine } from '@remixicon/react';
+import { RiCloseLine, RiGithubFill, RiMenuLine } from '@remixicon/react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { Logo } from '@/components/common/Logo';
+import { PillLink } from '@/components/landing/primitives';
 import { siteConfig } from '@/lib/siteConfig';
+
+const NAV_LINKS = [
+  { label: 'Platform', href: '/#platform' },
+  { label: 'How it works', href: '/#how-it-works' },
+  { label: 'Pricing', href: '/#pricing' },
+  { label: 'Blog', href: '/blog' },
+  { label: 'Changelog', href: '/changelog' },
+];
 
 export const MarketingHeader = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
-  const pathname = usePathname();
-  const isHome = pathname === '/';
-
-  const scrollToSection = (sectionId: string) => {
-    const element = document.getElementById(sectionId);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
-    }
-    setIsMenuOpen(false);
-  };
 
   return (
-    <header
-      className={
-        isHome ? 'bg-primary border-b border-white/50' : 'bg-white/95 backdrop-blur-sm border-b'
-      }
-    >
-      <div className='max-w-6xl mx-auto px-2'>
-        <div className='flex justify-between items-center h-16'>
-          {/* Logo */}
-          <div className='flex items-center'>
-            <Link href={siteConfig.home} className='flex-shrink-0 flex items-center'>
-              <Logo className={`w-6 h-6 mr-1 ${isHome ? 'text-white' : 'text-primary'}`} />
-              <span className={`text-xl font-bold ${isHome ? 'text-white' : 'text-gray-900'}`}>
-                CoderScreen
-              </span>
-            </Link>
-          </div>
+    <header className='sticky top-0 z-50 border-b border-gray-200 bg-white/85 backdrop-blur-md'>
+      <div className='mx-auto flex h-16 max-w-6xl items-center justify-between px-4 md:px-6'>
+        <Link href={siteConfig.home} className='flex shrink-0 items-center gap-1.5'>
+          <Logo className='size-6 text-primary' />
+          <span className='text-lg font-semibold tracking-tight text-gray-950'>CoderScreen</span>
+        </Link>
 
-          {/* Desktop Navigation */}
-          <nav className='hidden md:flex space-x-8'>
-            <button
-              onClick={() => scrollToSection('use-cases')}
-              className={`px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                isHome ? 'text-white/70 hover:text-white' : 'text-gray-600 hover:text-gray-900'
-              }`}
-              type='button'
-            >
-              Use Cases
-            </button>
-            <button
-              onClick={() => scrollToSection('features')}
-              className={`px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                isHome ? 'text-white/70 hover:text-white' : 'text-gray-600 hover:text-gray-900'
-              }`}
-              type='button'
-            >
-              Features
-            </button>
-            <button
-              onClick={() => scrollToSection('pricing')}
-              className={`px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                isHome ? 'text-white/70 hover:text-white' : 'text-gray-600 hover:text-gray-900'
-              }`}
-              type='button'
-            >
-              Pricing
-            </button>
+        <nav className='hidden items-center gap-7 md:flex' aria-label='Main navigation'>
+          {NAV_LINKS.map((link) => (
             <Link
-              href='/blog'
-              className={`px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                isHome ? 'text-white/70 hover:text-white' : 'text-gray-600 hover:text-gray-900'
-              }`}
+              key={link.href}
+              href={link.href}
+              className='text-sm text-gray-600 transition-colors hover:text-gray-950'
             >
-              Blog
+              {link.label}
             </Link>
-            <button
-              onClick={() => scrollToSection('faq')}
-              className={`px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                isHome ? 'text-white/70 hover:text-white' : 'text-gray-600 hover:text-gray-900'
-              }`}
-              type='button'
-            >
-              FAQ
-            </button>
-          </nav>
+          ))}
+        </nav>
 
-          {/* Desktop CTA Buttons */}
-          <div className='hidden md:flex items-center space-x-4'>
-            <a href={siteConfig.external.githubRepo} target='_blank' rel='noopener noreferrer'>
-              <Button
-                variant='ghost'
-                className={`flex items-center gap-2 ${isHome ? 'text-white/80 hover:text-white hover:bg-white/10' : ''}`}
-              >
-                <RiGithubFill className='h-4 w-4' aria-hidden='true' />
-                GitHub
-              </Button>
-            </a>
-
-            <a href={siteConfig.external.getStarted}>
-              <Button
-                variant={isHome ? 'secondary' : 'primary'}
-                className={isHome ? 'border-transparent' : ''}
-              >
-                Get Started
-              </Button>
-            </a>
-          </div>
-
-          {/* Mobile menu button */}
-          <div className='md:hidden'>
-            <Button
-              variant='ghost'
-              onClick={toggleMenu}
-              className={`p-2 ${isHome ? 'text-white hover:bg-white/10' : ''}`}
-              aria-expanded={isMenuOpen}
-              aria-controls='mobile-menu'
-              aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            >
-              {isMenuOpen ? (
-                <RiCloseLine className='h-5 w-5' aria-hidden='true' />
-              ) : (
-                <RiMenuLine className='h-5 w-5' aria-hidden='true' />
-              )}
-            </Button>
-          </div>
+        <div className='hidden items-center gap-2 md:flex'>
+          <a
+            href={siteConfig.external.login}
+            className='px-3 text-sm text-gray-600 transition-colors hover:text-gray-950'
+          >
+            Sign in
+          </a>
+          <PillLink href={siteConfig.external.githubRepo} variant='light' external>
+            <RiGithubFill className='size-4' aria-hidden='true' />
+            GitHub
+          </PillLink>
+          <PillLink href={siteConfig.external.getStarted} variant='accent'>
+            Get started
+          </PillLink>
         </div>
 
-        {/* Mobile Navigation */}
-        {isMenuOpen && (
-          <nav id='mobile-menu' className='md:hidden' aria-label='Mobile navigation'>
-            <div className='px-2 pt-2 pb-3 space-y-1 sm:px-3 bg-white border-t border-gray-200 rounded-b-lg'>
-              <button
-                onClick={() => scrollToSection('features')}
-                className='text-gray-600 hover:text-gray-900 block px-3 py-2 text-base font-medium w-full text-left'
-                type='button'
-              >
-                Solutions
-              </button>
-              <button
-                onClick={() => scrollToSection('features')}
-                className='text-gray-600 hover:text-gray-900 block px-3 py-2 text-base font-medium w-full text-left'
-                type='button'
-              >
-                Features
-              </button>
-              <button
-                onClick={() => scrollToSection('workflow')}
-                className='text-gray-600 hover:text-gray-900 block px-3 py-2 text-base font-medium w-full text-left'
-                type='button'
-              >
-                Process
-              </button>
-              <button
-                onClick={() => scrollToSection('pricing')}
-                className='text-gray-600 hover:text-gray-900 block px-3 py-2 text-base font-medium w-full text-left'
-                type='button'
-              >
-                Pricing
-              </button>
-              <Link
-                href='/blog'
-                className='text-gray-600 hover:text-gray-900 block px-3 py-2 text-base font-medium w-full text-left'
-              >
-                Blog
-              </Link>
-              <button
-                onClick={() => scrollToSection('faq')}
-                className='text-gray-600 hover:text-gray-900 block px-3 py-2 text-base font-medium w-full text-left'
-                type='button'
-              >
-                FAQ
-              </button>
-              <div className='pt-4 pb-3 border-t border-gray-200'>
-                <div className='flex flex-col space-y-2'>
-                  <Button variant='ghost' className='justify-start flex items-center gap-2'>
-                    <RiGithubLine className='h-4 w-4' aria-hidden='true' />
-                    GitHub
-                  </Button>
-                  <Button className='justify-start'>Get Started</Button>
-                </div>
-              </div>
-            </div>
-          </nav>
-        )}
+        <button
+          type='button'
+          onClick={() => setIsMenuOpen((open) => !open)}
+          className='rounded-full p-2 text-gray-700 hover:bg-gray-100 md:hidden'
+          aria-expanded={isMenuOpen}
+          aria-controls='mobile-menu'
+          aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        >
+          {isMenuOpen ? (
+            <RiCloseLine className='size-5' aria-hidden='true' />
+          ) : (
+            <RiMenuLine className='size-5' aria-hidden='true' />
+          )}
+        </button>
       </div>
+
+      {isMenuOpen && (
+        <nav
+          id='mobile-menu'
+          className='border-t border-gray-200 bg-white px-4 pb-5 pt-2 md:hidden'
+          aria-label='Mobile navigation'
+        >
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setIsMenuOpen(false)}
+              className='block py-2.5 text-base text-gray-700 hover:text-gray-950'
+            >
+              {link.label}
+            </Link>
+          ))}
+          <div className='mt-3 flex flex-wrap gap-2 border-t border-gray-200 pt-4'>
+            <PillLink href={siteConfig.external.getStarted} variant='accent'>
+              Get started
+            </PillLink>
+            <PillLink href={siteConfig.external.login} variant='light'>
+              Sign in
+            </PillLink>
+            <PillLink href={siteConfig.external.githubRepo} variant='outline' external>
+              <RiGithubFill className='size-4' aria-hidden='true' />
+              GitHub
+            </PillLink>
+          </div>
+        </nav>
+      )}
     </header>
   );
 };

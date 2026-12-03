@@ -1,20 +1,15 @@
 'use client';
 
 import { Badge } from '@coderscreen/ui/badge';
-import { Button } from '@coderscreen/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@coderscreen/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@coderscreen/ui/toggle-group';
 import {
   RemixiconComponentType,
-  RiArrowRightLine,
   RiBaseStationLine,
+  RiCheckLine,
   RiCustomerServiceLine,
   RiFileList3Line,
   RiGlobalLine,
   RiHistoryLine,
-  RiLockPasswordLine,
-  RiPaletteLine,
-  RiStarLine,
   RiSwap2Line,
   RiTeamLine,
   RiTerminalWindowFill,
@@ -22,6 +17,7 @@ import {
 import { useState } from 'react';
 import { siteConfig } from '@/lib/siteConfig';
 import { cx } from '@/lib/utils';
+import { Eyebrow, Frame, PillLink, TwoToneHeading } from './primitives';
 
 const LIMIT_MAP = {
   live_interviews: {
@@ -48,22 +44,16 @@ const PLAN_FEATURE_MAP: Record<
     icon: RemixiconComponentType;
     label: string;
     subText?: string;
+    soon?: boolean;
   }>
 > = {
   free: [
-    {
-      icon: RiHistoryLine,
-      label: 'Interview Playback',
-      subText: `Replay interviews to review every step of a candidate's coding process`,
-    },
+    { icon: RiHistoryLine, label: 'Review after the interview' },
+    { icon: RiGlobalLine, label: 'Editor, whiteboard and AI chat' },
     { icon: RiCustomerServiceLine, label: 'Community Support' },
   ],
   starter: [
-    {
-      icon: RiHistoryLine,
-      label: 'Interview Playback',
-      subText: `Replay interviews to review every step of a candidate's coding process`,
-    },
+    { icon: RiHistoryLine, label: 'Review after the interview' },
     {
       icon: RiGlobalLine,
       label: 'Advanced Interviews',
@@ -80,11 +70,7 @@ const PLAN_FEATURE_MAP: Record<
     },
   ],
   scale: [
-    {
-      icon: RiHistoryLine,
-      label: 'Interview Playback',
-      subText: `Replay interviews to review every step of a candidate's coding process`,
-    },
+    { icon: RiHistoryLine, label: 'Review after the interview' },
     {
       icon: RiGlobalLine,
       label: 'Advanced Interviews',
@@ -95,27 +81,14 @@ const PLAN_FEATURE_MAP: Record<
       label: 'API Access',
       subText: 'Access to our API for custom integrations',
     },
-    {
-      icon: RiSwap2Line,
-      label: 'ATS Integrations',
-      subText: 'Greenhouse, Lever, Ashby, etc.',
-    },
-    {
-      icon: RiPaletteLine,
-      label: 'Custom Branding and Domains',
-      subText: 'Enhance your interview experience with your own branding',
-    },
+    { icon: RiSwap2Line, label: 'ATS integrations', soon: true },
     {
       icon: RiCustomerServiceLine,
       label: 'Dedicated Support',
     },
   ],
   enterprise: [
-    {
-      icon: RiHistoryLine,
-      label: 'Interview Playback',
-      subText: `Replay interviews to review every step of a candidate's coding process`,
-    },
+    { icon: RiHistoryLine, label: 'Review after the interview' },
     {
       icon: RiGlobalLine,
       label: 'Advanced Interviews',
@@ -126,20 +99,7 @@ const PLAN_FEATURE_MAP: Record<
       label: 'API Access',
       subText: 'Access to our API for custom integrations',
     },
-    {
-      icon: RiSwap2Line,
-      label: 'ATS Integrations',
-      subText: 'Greenhouse, Lever, Ashby, etc.',
-    },
-    {
-      icon: RiPaletteLine,
-      label: 'Custom Branding and Domains',
-      subText: 'Enhance your interview experience with your own branding',
-    },
-    {
-      icon: RiLockPasswordLine,
-      label: 'Single Sign-On (SSO)',
-    },
+    { icon: RiSwap2Line, label: 'ATS integrations', soon: true },
     {
       icon: RiCustomerServiceLine,
       label: 'Whiteglove Support',
@@ -155,7 +115,6 @@ const PRICING_PLANS: {
   yearlyPrice: string;
   period: string;
   description: string;
-  features: string[];
   cta: string;
   popular: boolean;
   limit: {
@@ -169,14 +128,7 @@ const PRICING_PLANS: {
     monthlyPrice: '$0',
     yearlyPrice: '$0',
     period: 'forever',
-    description: 'Perfect for individual developers and small engineering teams',
-    features: [
-      'Unlimited coding interviews',
-      'Real-time code collaboration',
-      'Live code execution',
-      'Up to 3 team members',
-      'Community support',
-    ],
+    description: 'For your first few interviews each month',
     cta: 'Get started',
     popular: false,
     group: 'free',
@@ -192,14 +144,6 @@ const PRICING_PLANS: {
     yearlyPrice: '$500',
     period: 'per month',
     description: 'For engineering teams ready to scale their hiring process',
-    features: [
-      'Everything in Free',
-      'Interview recording & playback',
-      'Multi-language support',
-      'API Access',
-      'Up to 10 team members',
-      'Basic Support',
-    ],
     cta: 'Get started',
     popular: false,
     group: 'starter',
@@ -214,20 +158,12 @@ const PRICING_PLANS: {
     monthlyPrice: '$350',
     yearlyPrice: '$3500',
     period: 'per month',
-    description: 'For high-growth teams that need advanced features and integrations',
-    features: [
-      'Everything in Starter',
-      'ATS Integrations',
-      'Custom Branding',
-      'Priority Support',
-      'Analytics Dashboard',
-      'Up to 25 team members',
-    ],
+    description: 'For teams hiring engineers every month',
     cta: 'Get started',
     popular: true,
     group: 'scale',
     limit: {
-      team_members: -1,
+      team_members: 25,
       live_interviews: 200,
       assessment_invites: 150,
     },
@@ -238,15 +174,6 @@ const PRICING_PLANS: {
     yearlyPrice: 'Custom',
     period: 'per year',
     description: 'For large tech companies and enterprise engineering teams',
-    features: [
-      'Everything in Scale',
-      'SSO integration',
-      'Advanced security',
-      'Custom integrations',
-      'Dedicated support',
-      'SLA guarantees',
-      'White-glove onboarding',
-    ],
     cta: 'Contact sales',
     popular: false,
     group: 'enterprise',
@@ -258,19 +185,18 @@ const PRICING_PLANS: {
   },
 ];
 
-export const LandingPricing = () => {
-  const [isYearly, setIsYearly] = useState(false);
+export const LandingPricing = ({ framed = false }: { framed?: boolean }) => {
+  const [isYearly, setIsYearly] = useState(true);
 
-  return (
-    <section id='pricing' className='w-full'>
-      <div className='w-full pt-10 border-b border-'>
-        <div className='flex flex-col items-center gap-4 text-center mb-10'>
-          <h2 className='text-3xl font-semibold'>Simple, transparent pricing</h2>
-          <p className='text-muted-foreground max-w-2xl mx-auto'>
-            Start free and scale as you grow. No hidden fees, no surprises. Choose the plan that
-            fits your team's needs.
-          </p>
+  const content = (
+    <div>
+      <div className='flex flex-col justify-between gap-6 px-6 pb-12 pt-20 md:px-10 md:pt-24 lg:flex-row lg:items-end'>
+        <div>
+          <Eyebrow className='mb-5'>Pricing</Eyebrow>
+          <TwoToneHeading lead='Start free.' trail='Upgrade when you hire more.' />
+        </div>
 
+        <div className='flex flex-col items-start gap-2 lg:items-end'>
           <ToggleGroup
             type='single'
             value={isYearly ? 'yearly' : 'monthly'}
@@ -284,140 +210,114 @@ export const LandingPricing = () => {
               </Badge>
             </ToggleGroupItem>
           </ToggleGroup>
-        </div>
 
-        <div className='w-full grid grid-cols-2 lg:grid-cols-4 border-t'>
-          {PRICING_PLANS.slice(0, 4).map((plan, index) => (
-            <Card
-              key={plan.name}
-              className={cx(
-                'relative transition-all duration-200 flex flex-col h-full rounded-none shadow-none border-none',
-                index === 1 ? 'border-y-0 border-solid' : '',
-                index === 2 ? 'border-y-0 border-l-0 border-r border-solid' : '',
-                plan.popular ? 'border-primary border-solid border-1' : ''
-              )}
-            >
-              {plan.popular && (
-                <Badge className='absolute top-2 md:top-4 right-2 md:right-4 bg-primary text-white flex items-center gap-1'>
-                  <RiStarLine className='h-3 w-3' />
-                  Most Popular
-                </Badge>
-              )}
-
-              <CardHeader>
-                <CardTitle className='text-2xl'>{plan.name}</CardTitle>
-                <CardDescription>{plan.description}</CardDescription>
-                <div className='text-2xl font-medium'>
-                  {plan.name === 'Enterprise' ? (
-                    'Custom'
-                  ) : plan.monthlyPrice === '$0' ? (
-                    'Free'
-                  ) : (
-                    <span>{isYearly ? plan.yearlyPrice : plan.monthlyPrice}</span>
-                  )}
-
-                  {plan.name !== 'Enterprise' ? (
-                    <>
-                      <span className='text-sm font-normal text-muted-foreground ml-1'>
-                        {isYearly && plan.yearlyPrice !== '$0' ? '/year' : plan.period}
-                      </span>
-                      {isYearly && plan.yearlyPrice !== '$0' && (
-                        <Badge className='ml-2' variant='success'>
-                          2 months free
-                        </Badge>
-                      )}
-                    </>
-                  ) : null}
-                </div>
-
-                <a
-                  href={
-                    plan.name === 'Enterprise'
-                      ? siteConfig.external.contactSales
-                      : siteConfig.external.getStarted
-                  }
-                  className='w-full my-4'
-                >
-                  <Button
-                    className='w-full'
-                    variant={plan.popular ? 'primary' : 'secondary'}
-                    icon={RiArrowRightLine}
-                    iconPosition='right'
-                  >
-                    {plan.cta}
-                  </Button>
-                </a>
-              </CardHeader>
-
-              <CardContent className='flex-1'>
-                <ul className='space-y-4'>
-                  {Object.entries(LIMIT_MAP).map(
-                    ([key, { icon: IconComponent, label, renews }]) => {
-                      const rawValue = plan.limit[key as keyof typeof plan.limit];
-                      const value =
-                        rawValue === -1 ? 'Unlimited' : rawValue * (isYearly && renews ? 12 : 1);
-
-                      return (
-                        <li
-                          key={key}
-                          className={cx('flex gap-2', renews ? 'items-start' : 'items-center')}
-                        >
-                          <div className='p-1'>
-                            <IconComponent className='w-4 h-4 text-muted-foreground' />
-                          </div>
-                          <div className='flex-1 flex flex-col justify-center'>
-                            <span className='text-sm text-muted-foreground'>
-                              {value} {label}
-                              {typeof value === 'string' || (typeof value === 'number' && value > 1)
-                                ? 's'
-                                : ''}
-                            </span>
-                            {renews && (
-                              <span
-                                className={cx(
-                                  'text-xs text-muted-foreground/70',
-                                  rawValue === -1 ? 'opacity-0' : ''
-                                )}
-                              >
-                                renews {isYearly ? 'yearly' : 'monthly'}
-                              </span>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    }
-                  )}
-
-                  {PLAN_FEATURE_MAP[plan.group as keyof typeof PLAN_FEATURE_MAP].map((feature) => {
-                    const IconComponent = feature.icon;
-                    return (
-                      <li
-                        key={feature.label}
-                        className={cx(
-                          'flex gap-2',
-                          feature.subText ? 'items-start' : 'items-center'
-                        )}
-                      >
-                        <div className='p-1'>
-                          <IconComponent className='w-4 h-4 text-muted-foreground' />
-                        </div>
-                        <div className='flex-1 flex flex-col justify-center '>
-                          <span className='text-sm text-muted-foreground'>{feature.label}</span>
-                          {feature.subText && (
-                            <span className='text-xs text-muted-foreground/70'>
-                              {feature.subText}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </CardContent>
-            </Card>
-          ))}
+          <p className='text-xs text-gray-500'>
+            {isYearly
+              ? 'Yearly quotas are pooled. Use them whenever you’re hiring.'
+              : 'Quotas reset every month.'}
+          </p>
         </div>
       </div>
+
+      <ul className='grid grid-cols-1 gap-px border-t border-gray-200 bg-gray-200 sm:grid-cols-2 lg:grid-cols-4'>
+        {PRICING_PLANS.slice(0, 4).map((plan) => {
+          const isEnterprise = plan.name === 'Enterprise';
+          const isFree = plan.monthlyPrice === '$0';
+          const yearlyQuota = isYearly && !isFree;
+          return (
+            <li
+              key={plan.name}
+              className={cx('flex flex-col p-6', plan.popular ? 'bg-[#f6f7f9]' : 'bg-white')}
+            >
+              <div className='flex items-center justify-between'>
+                <h3 className='text-lg font-medium tracking-tight text-gray-950'>{plan.name}</h3>
+                {plan.popular && (
+                  <span className='rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary'>
+                    Most popular
+                  </span>
+                )}
+              </div>
+              <p className='mt-1 min-h-10 text-sm text-gray-500'>{plan.description}</p>
+
+              <p className='mt-6 flex items-baseline gap-1.5'>
+                <span className='text-4xl font-medium tracking-[-0.03em] text-gray-950'>
+                  {isEnterprise
+                    ? 'Custom'
+                    : isFree
+                      ? 'Free'
+                      : isYearly
+                        ? plan.yearlyPrice
+                        : plan.monthlyPrice}
+                </span>
+                {!isEnterprise && (
+                  <span className='text-sm text-gray-500'>
+                    {isYearly && !isFree ? '/year' : plan.period}
+                  </span>
+                )}
+              </p>
+
+              <PillLink
+                href={
+                  isEnterprise ? siteConfig.external.contactSales : siteConfig.external.getStarted
+                }
+                variant={plan.popular ? 'accent' : 'outline'}
+                className='mt-6 w-full justify-center'
+              >
+                {plan.cta}
+              </PillLink>
+
+              <ul className='mt-8 space-y-3 border-t border-gray-200 pt-6 text-sm'>
+                {Object.entries(LIMIT_MAP).map(([key, { label, renews }]) => {
+                  const rawValue = plan.limit[key as keyof typeof plan.limit];
+                  const value =
+                    rawValue === -1 ? 'Unlimited' : rawValue * (yearlyQuota && renews ? 12 : 1);
+                  const plural =
+                    typeof value === 'string' || (typeof value === 'number' && value > 1);
+                  return (
+                    <li key={key} className='flex gap-2.5'>
+                      <RiCheckLine
+                        className='mt-0.5 size-4 shrink-0 text-gray-400'
+                        aria-hidden='true'
+                      />
+                      <span className='text-gray-700'>
+                        {value} {label.toLowerCase()}
+                        {plural ? 's' : ''}
+                        {renews && rawValue !== -1 && (
+                          <span className='text-gray-400'> / {yearlyQuota ? 'year' : 'month'}</span>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+                {PLAN_FEATURE_MAP[plan.group as keyof typeof PLAN_FEATURE_MAP].map((feature) => (
+                  <li key={feature.label} className='flex gap-2.5'>
+                    <RiCheckLine
+                      className='mt-0.5 size-4 shrink-0 text-gray-400'
+                      aria-hidden='true'
+                    />
+                    <span className={feature.soon ? 'text-gray-400' : 'text-gray-700'}>
+                      {feature.label}
+                      {feature.soon && (
+                        <span className='ml-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500'>
+                          Coming soon
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+
+  return framed ? (
+    <Frame id='pricing'>{content}</Frame>
+  ) : (
+    <section id='pricing' className='w-full'>
+      {content}
     </section>
   );
 };

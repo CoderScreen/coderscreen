@@ -19,6 +19,7 @@
     "@tailwindcss/typography": "^0.5.19",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.13",
+    "devicons-react": "^1.4.1",
     "gray-matter": "^4.0.3",
     "highlight.js": "^11.11.1",
     "motion": "^12.23.6",

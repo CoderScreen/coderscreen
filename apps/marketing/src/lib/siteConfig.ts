@@ -10,6 +10,7 @@ export const siteConfig = {
 
     // app links
     getStarted: 'https://app.coderscreen.com/register',
+    login: 'https://app.coderscreen.com/login',
 
     // email links
     contactSales: 'mailto:kuba@coderscreen.com?subject=Enterprise%20Plan%20Request',
