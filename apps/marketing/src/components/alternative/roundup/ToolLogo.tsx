@@ -13,7 +13,7 @@ export const ToolLogo = ({ tool, className }: ToolLogoProps) => {
   return (
     <div
       className={cx(
-        'flex items-center justify-center shrink-0 border bg-white overflow-hidden',
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-inset ring-gray-200',
         className
       )}
     >

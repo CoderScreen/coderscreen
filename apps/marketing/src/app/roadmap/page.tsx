@@ -2,6 +2,13 @@ import { RiArrowRightLine, RiGithubLine, RiMailLine } from '@remixicon/react';
 import dayjs from 'dayjs';
 import Link from 'next/link';
 import { ChangelogTagBadge } from '@/components/changelog/ChangelogTagBadge';
+import {
+  Eyebrow,
+  Frame,
+  PillLink,
+  SectionHeader,
+  TwoToneHeading,
+} from '@/components/landing/primitives';
 import { buildBreadcrumbSchema } from '@/lib/breadcrumbs';
 import { getChangelogEntries } from '@/lib/changelog';
 import {
@@ -47,11 +54,11 @@ export default function RoadmapPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
 
-      <div className='max-w-6xl mx-auto px-4 sm:px-6 py-16'>
-        {/* Header */}
-        <header className='mb-12 border-b border-gray-200 pb-8'>
-          <h1 className='text-4xl sm:text-5xl font-bold tracking-tight text-gray-900'>Roadmap</h1>
-          <p className='mt-3 max-w-2xl text-lg text-gray-600'>
+      <Frame divider={false}>
+        <header className='px-6 pb-14 pt-16 md:px-10 md:pt-20'>
+          <Eyebrow className='mb-5'>Roadmap</Eyebrow>
+          <TwoToneHeading as='h1' lead='What we are building.' trail='And what comes after.' />
+          <p className='mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-gray-500'>
             What we&apos;re working on and what&apos;s coming up. Plans change as we hear from teams
             using CoderScreen, so treat this as direction, not a promise.
           </p>
@@ -62,16 +69,17 @@ export default function RoadmapPage() {
             </time>
           </p>
         </header>
+      </Frame>
 
-        {/* Now / Next / Later */}
-        <div className='grid gap-8 md:grid-cols-3'>
+      <Frame>
+        <div className='grid gap-8 px-6 py-14 md:grid-cols-3 md:px-10'>
           {roadmapColumns.map((column) => {
             const items = roadmapItems.filter((item) => item.status === column.status);
 
             return (
               <section key={column.status}>
                 <div className='mb-4'>
-                  <h2 className='flex items-center gap-2 text-lg font-semibold text-gray-900'>
+                  <h2 className='flex items-center gap-2 text-lg font-medium tracking-tight text-gray-950'>
                     <span className={cx('size-2 rounded-full', STATUS_DOT[column.status])} />
                     {column.title}
                     <span className='text-sm font-normal text-gray-400'>{items.length}</span>
@@ -81,13 +89,12 @@ export default function RoadmapPage() {
 
                 <ul className='space-y-3'>
                   {items.map((item) => (
-                    <li
-                      key={item.title}
-                      className='rounded-lg border border-gray-200 bg-white p-4 shadow-xs'
-                    >
+                    <li key={item.title} className='rounded-2xl bg-[#f6f7f9] p-5'>
                       <span className='text-xs font-medium text-gray-500'>{item.area}</span>
-                      <h3 className='mt-1 font-semibold text-gray-900'>{item.title}</h3>
-                      <p className='mt-1.5 text-sm leading-relaxed text-gray-600'>
+                      <h3 className='mt-1 font-medium tracking-tight text-gray-950'>
+                        {item.title}
+                      </h3>
+                      <p className='mt-1.5 text-sm leading-relaxed text-gray-500'>
                         {item.description}
                       </p>
                     </li>
@@ -97,72 +104,68 @@ export default function RoadmapPage() {
             );
           })}
         </div>
+      </Frame>
 
-        {/* Recently shipped */}
-        {recentlyShipped.length > 0 && (
-          <section className='mt-20'>
-            <div className='mb-6 flex items-end justify-between gap-4'>
-              <h2 className='text-2xl font-bold tracking-tight text-gray-900'>Recently shipped</h2>
+      {recentlyShipped.length > 0 && (
+        <Frame>
+          <div className='flex items-end justify-between gap-4 pr-6 md:pr-10'>
+            <SectionHeader eyebrow='Recently shipped' lead='Already out.' />
+            <Link
+              href='/changelog'
+              className='group mb-12 inline-flex shrink-0 items-center gap-1 text-sm font-medium text-gray-950 hover:text-primary'
+            >
+              Full changelog
+              <RiArrowRightLine className='size-4 transition-transform group-hover:translate-x-0.5' />
+            </Link>
+          </div>
+          <div className='grid gap-3 px-6 pb-20 sm:grid-cols-2 md:px-10'>
+            {recentlyShipped.map((entry) => (
               <Link
-                href='/changelog'
-                className='group inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600'
+                key={entry.slug}
+                href={`/changelog#${entry.slug}`}
+                className='group block rounded-2xl p-5 ring-1 ring-inset ring-gray-200 transition-colors hover:bg-[#f6f7f9]'
               >
-                Full changelog
-                <RiArrowRightLine className='size-4 transition-transform group-hover:translate-x-0.5' />
+                <div className='flex flex-wrap items-center gap-2'>
+                  <time dateTime={entry.date} className='text-xs text-gray-500'>
+                    {dayjs(entry.date).format('MMMM D, YYYY')}
+                  </time>
+                  {entry.tags.map((tag) => (
+                    <ChangelogTagBadge key={tag} tag={tag} />
+                  ))}
+                </div>
+                <h3 className='mt-2 font-medium tracking-tight text-gray-950 group-hover:text-primary'>
+                  {entry.title}
+                </h3>
+                {entry.summary && (
+                  <p className='mt-1 text-sm text-gray-500 line-clamp-2'>{entry.summary}</p>
+                )}
               </Link>
-            </div>
-            <div className='grid gap-4 sm:grid-cols-2'>
-              {recentlyShipped.map((entry) => (
-                <Link
-                  key={entry.slug}
-                  href={`/changelog#${entry.slug}`}
-                  className='block rounded-lg border border-gray-200 p-4 transition-colors hover:bg-gray-50'
-                >
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <time dateTime={entry.date} className='text-xs text-gray-500'>
-                      {dayjs(entry.date).format('MMMM D, YYYY')}
-                    </time>
-                    {entry.tags.map((tag) => (
-                      <ChangelogTagBadge key={tag} tag={tag} />
-                    ))}
-                  </div>
-                  <h3 className='mt-2 font-semibold text-gray-900'>{entry.title}</h3>
-                  {entry.summary && (
-                    <p className='mt-1 text-sm text-gray-600 line-clamp-2'>{entry.summary}</p>
-                  )}
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
+            ))}
+          </div>
+        </Frame>
+      )}
 
-        {/* Requests */}
-        <section className='mt-20 rounded-xl border border-gray-200 bg-gray-50 p-8'>
-          <h2 className='text-xl font-bold text-gray-900'>Missing something?</h2>
-          <p className='mt-2 max-w-2xl text-gray-600'>
+      <Frame>
+        <section className='px-6 py-16 md:px-10'>
+          <h2 className='text-2xl font-medium tracking-[-0.025em] text-gray-950'>
+            Missing something?
+          </h2>
+          <p className='mt-3 max-w-2xl text-pretty leading-relaxed text-gray-500'>
             Most of this list came from teams telling us what got in their way. If something you
             need isn&apos;t here, open an issue on GitHub or email us.
           </p>
-          <div className='mt-5 flex flex-wrap gap-x-6 gap-y-3'>
-            <a
-              href={`${siteConfig.external.githubRepo}/issues/new`}
-              target='_blank'
-              rel='noopener noreferrer'
-              className='inline-flex items-center gap-2 text-sm font-semibold text-gray-900 hover:text-blue-600'
-            >
+          <div className='mt-6 flex flex-wrap gap-2'>
+            <PillLink href={`${siteConfig.external.githubRepo}/issues/new`} variant='dark' external>
               <RiGithubLine className='size-4' aria-hidden='true' />
               Open a GitHub issue
-            </a>
-            <a
-              href={siteConfig.external.featureRequest}
-              className='inline-flex items-center gap-2 text-sm font-semibold text-gray-900 hover:text-blue-600'
-            >
+            </PillLink>
+            <PillLink href={siteConfig.external.featureRequest} variant='outline'>
               <RiMailLine className='size-4' aria-hidden='true' />
               Email a feature request
-            </a>
+            </PillLink>
           </div>
         </section>
-      </div>
+      </Frame>
     </div>
   );
 }

@@ -150,3 +150,70 @@ export const WINDOW_SHADOW =
 
 export const CARD_SHADOW =
   'shadow-[0_0_0_1px_#0a0c1012,0_1px_2px_#0a0c100a,0_12px_32px_-12px_#0a0c1024]';
+
+/** Adds a closing period so config titles read like the two-tone headings. */
+export const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text : `${text}.`);
+
+/** The standard section opener: label, two-tone heading, optional side note. */
+export const SectionHeader = ({
+  eyebrow,
+  lead,
+  trail,
+  description,
+  center = false,
+}: {
+  eyebrow?: ReactNode;
+  lead: ReactNode;
+  trail?: ReactNode;
+  description?: ReactNode;
+  center?: boolean;
+}) => (
+  <div
+    className={cx(
+      'px-6 pb-12 pt-20 md:px-10 md:pt-24',
+      center
+        ? 'text-center'
+        : description && 'flex flex-col justify-between gap-6 lg:flex-row lg:items-end'
+    )}
+  >
+    <div>
+      {eyebrow && <Eyebrow className='mb-5'>{eyebrow}</Eyebrow>}
+      <TwoToneHeading lead={lead} trail={trail} className={cx('max-w-3xl', center && 'mx-auto')} />
+    </div>
+    {description && (
+      <p
+        className={cx(
+          'max-w-sm text-pretty text-gray-500',
+          center ? 'mx-auto mt-5 max-w-2xl' : 'lg:pb-1.5'
+        )}
+      >
+        {description}
+      </p>
+    )}
+  </div>
+);
+
+/** A bordered grid of text tiles (title + description), Tolt integrations style. */
+export const TileGrid = ({
+  items,
+  columns = 3,
+}: {
+  items: { title: string; description: string; icon?: ReactNode }[];
+  columns?: 2 | 3 | 4;
+}) => (
+  <ul
+    className={cx(
+      'grid grid-cols-1 gap-px border-y border-gray-200 bg-gray-200 sm:grid-cols-2',
+      columns === 3 && 'lg:grid-cols-3',
+      columns === 4 && 'lg:grid-cols-4'
+    )}
+  >
+    {items.map((item) => (
+      <li key={item.title} className='bg-white px-6 py-8 md:px-8'>
+        {item.icon && <div className='mb-5'>{item.icon}</div>}
+        <h3 className='text-[15px] font-medium tracking-tight text-gray-950'>{item.title}</h3>
+        <p className='mt-1.5 text-sm leading-relaxed text-gray-500'>{item.description}</p>
+      </li>
+    ))}
+  </ul>
+);

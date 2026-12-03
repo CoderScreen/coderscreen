@@ -34,12 +34,12 @@ export function BlogPostGrid({ posts }: { posts: BlogPostMetadata[] }) {
   }, [hasMore, posts.length]);
 
   return (
-    <div className='border-t border-gray-200 pt-12'>
+    <div className='px-6 py-12 md:px-10'>
       <div className='grid gap-x-8 gap-y-12 sm:grid-cols-2'>
         {posts.slice(0, visibleCount).map((post) => (
           <Link key={post.slug} href={`/blog/${post.slug}`} className='group block'>
             {post.image && (
-              <div className='mb-4 aspect-[16/9] w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100'>
+              <div className='mb-4 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-gray-100 ring-1 ring-inset ring-gray-200'>
                 <Image
                   src={post.image}
                   alt={post.title}
@@ -58,11 +58,11 @@ export function BlogPostGrid({ posts }: { posts: BlogPostMetadata[] }) {
                 </>
               )}
             </div>
-            <h3 className='mb-2 line-clamp-2 text-lg font-semibold leading-snug text-gray-900 transition-colors group-hover:text-blue-600'>
+            <h3 className='mb-2 line-clamp-2 text-lg font-medium leading-snug tracking-tight text-gray-950 transition-colors group-hover:text-primary'>
               {post.title}
             </h3>
             {post.description && (
-              <p className='line-clamp-2 text-sm leading-relaxed text-gray-600'>
+              <p className='line-clamp-2 text-sm leading-relaxed text-gray-500'>
                 {post.description}
               </p>
             )}
@@ -75,7 +75,7 @@ export function BlogPostGrid({ posts }: { posts: BlogPostMetadata[] }) {
           <button
             type='button'
             onClick={loadMore}
-            className='rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:border-gray-300 hover:bg-gray-50'
+            className='inline-flex h-10 items-center rounded-full bg-white px-4 text-sm font-medium text-gray-950 ring-1 ring-inset ring-gray-200 transition-colors hover:bg-gray-50'
           >
             Load more articles
           </button>

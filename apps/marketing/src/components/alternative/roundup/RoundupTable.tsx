@@ -1,77 +1,66 @@
+import { Frame, SectionHeader } from '@/components/landing/primitives';
 import type { RoundupPage } from '@/lib/roundupConfig';
 import { toolsDatabase } from '@/lib/toolsDatabase';
 import { cx } from '@/lib/utils';
-import { RoundupSectionHeader } from './RoundupSectionHeader';
+import { OurPick } from './OurPick';
 import { ToolLogo } from './ToolLogo';
+import { TD, TH } from './tableStyles';
 
-interface RoundupTableProps {
-  roundup: RoundupPage;
-}
-
-const TH =
-  'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground';
-const TD = 'px-4 py-4 text-sm text-foreground align-middle';
-
-export const RoundupTable = ({ roundup }: RoundupTableProps) => {
+export const RoundupTable = ({ roundup }: { roundup: RoundupPage }) => {
   const tools = roundup.toolSlugs.map((slug) => toolsDatabase[slug]).filter(Boolean);
 
   return (
-    <section>
-      <RoundupSectionHeader
-        title={`At a glance: the best ${roundup.competitorName} alternatives`}
-        subtitle='A quick comparison before the detailed reviews below.'
+    <Frame>
+      <SectionHeader
+        eyebrow='At a glance'
+        lead={`The best ${roundup.competitorName} alternatives.`}
+        trail='Before the detailed reviews.'
       />
-
-      <div className='px-6 pb-20'>
-        <div className='max-w-5xl mx-auto overflow-x-auto border'>
-          <table className='w-full min-w-[720px] border-collapse'>
-            <thead>
-              <tr className='bg-gray-100 border-b'>
-                <th className={TH}>Tool</th>
-                <th className={TH}>Best for</th>
-                <th className={TH}>Rating</th>
-                <th className={TH}>Starting price</th>
-                <th className={TH}>Free option</th>
+      <div className='overflow-x-auto px-6 pb-20 md:px-10'>
+        <table className='w-full min-w-[720px] border-collapse'>
+          <thead>
+            <tr className='border-b border-gray-200'>
+              <th className={TH}>Tool</th>
+              <th className={TH}>Best for</th>
+              <th className={TH}>Rating</th>
+              <th className={TH}>Starting price</th>
+              <th className={TH}>Free option</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tools.map((tool) => (
+              <tr
+                key={tool.slug}
+                className={cx(
+                  'border-b border-gray-100 last:border-0',
+                  tool.isUs && 'bg-[#f6f7f9]'
+                )}
+              >
+                <td className={TD}>
+                  <div className='flex items-center gap-3'>
+                    <ToolLogo tool={tool} className='size-9' />
+                    <span className='font-medium'>{tool.name}</span>
+                    {tool.isUs && <OurPick />}
+                  </div>
+                </td>
+                <td className={cx(TD, 'max-w-xs text-gray-500')}>{tool.bestForTag}</td>
+                <td className={cx(TD, 'whitespace-nowrap tabular-nums')}>
+                  {tool.rating ? (
+                    <>
+                      {tool.rating.score.toFixed(1)}
+                      <span className='text-gray-400'> / 5</span>
+                    </>
+                  ) : (
+                    <span className='text-gray-400'>{tool.isUs ? 'New' : '-'}</span>
+                  )}
+                </td>
+                <td className={cx(TD, 'whitespace-nowrap')}>{tool.startingPrice}</td>
+                <td className={cx(TD, 'text-gray-500')}>{tool.freeOption}</td>
               </tr>
-            </thead>
-            <tbody>
-              {tools.map((tool) => (
-                <tr
-                  key={tool.slug}
-                  className={cx('border-t first:border-t-0', tool.isUs && 'bg-gray-50')}
-                >
-                  <td className={TD}>
-                    <div className='flex items-center gap-3'>
-                      <ToolLogo tool={tool} className='size-9' />
-                      <div className='leading-tight'>
-                        <div className='font-semibold text-foreground'>{tool.name}</div>
-                        {tool.isUs && (
-                          <div className='text-xs font-medium uppercase tracking-wider text-primary'>
-                            Our pick
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className={cx(TD, 'text-muted-foreground max-w-xs')}>{tool.bestForTag}</td>
-                  <td className={TD}>
-                    {tool.rating ? (
-                      <span className='whitespace-nowrap font-medium'>
-                        {tool.rating.score.toFixed(1)}
-                        <span className='text-muted-foreground font-normal'> / 5</span>
-                      </span>
-                    ) : (
-                      <span className='text-muted-foreground'>{tool.isUs ? 'New' : '—'}</span>
-                    )}
-                  </td>
-                  <td className={cx(TD, 'whitespace-nowrap font-medium')}>{tool.startingPrice}</td>
-                  <td className={cx(TD, 'text-muted-foreground')}>{tool.freeOption}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </section>
+    </Frame>
   );
 };

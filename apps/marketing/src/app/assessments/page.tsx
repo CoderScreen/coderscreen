@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import { type FeatureContent, FeaturePageView } from '@/components/feature/FeaturePageView';
-import { AssessmentVisual, TakeHomeVisual } from '@/components/landing/FeatureVisuals';
+import {
+  HiddenTestsMini,
+  QuestionLibraryPanel,
+  SubmissionsPanel,
+} from '@/components/landing/PlatformVisuals';
 import { buildBreadcrumbSchema } from '@/lib/breadcrumbs';
 
 const SITE_URL = 'https://coderscreen.com';
@@ -9,7 +13,7 @@ const PAGE_URL = `${SITE_URL}/assessments`;
 const SEO = {
   title: 'Coding Assessments - Screen Candidates Automatically | CoderScreen',
   description:
-    'Send candidates a real coding assessment, get back auto-graded results. Reusable question library, weighted scoring, and 20+ languages. Start free.',
+    'Send candidates a real coding assessment, get back auto-graded results. Reusable question library, weighted scoring, and 11 languages. Start free.',
   keywords: [
     'coding assessment',
     'automated coding test',
@@ -57,6 +61,7 @@ export const metadata: Metadata = {
 
 const content: FeatureContent = {
   hero: {
+    eyebrow: 'Assessments',
     title: 'Screen smarter, not harder',
     subtitle: 'Coding assessments that grade themselves',
     description:
@@ -68,7 +73,7 @@ const content: FeatureContent = {
       {
         title: 'Auto-graded',
         description:
-          'Candidates solve real problems checked against your test cases. Scoring is automatic, so there is no rubric to argue over.',
+          'Code is checked against your test cases and scored automatically. Written answers and open-ended code go to a reviewer.',
       },
       {
         title: 'Real coding, not trivia',
@@ -109,7 +114,7 @@ const content: FeatureContent = {
           'Track times taken and average score per question',
           'Build a bank of questions your whole team can pull from',
         ],
-        visual: <AssessmentVisual />,
+        visual: <QuestionLibraryPanel />,
       },
       {
         title: 'Weighted scoring you control',
@@ -120,18 +125,18 @@ const content: FeatureContent = {
           'One weighted score per candidate',
           'Sort and compare your whole pipeline at a glance',
         ],
-        visual: <AssessmentVisual />,
+        visual: <SubmissionsPanel />,
       },
       {
         title: 'Auto-grading in their language',
         description:
-          'Candidates solve real problems in the language they choose, and we run their code against your test cases automatically across 20+ languages.',
+          'Candidates solve real problems in the language they choose, and we run their code against your test cases automatically, in any of 11 languages.',
         bullets: [
-          '20+ languages supported',
+          '11 languages supported',
           'Visible and hidden test cases',
-          'Instant, consistent scoring with no manual review',
+          'Written answers and open-ended code go to a reviewer',
         ],
-        visual: <TakeHomeVisual />,
+        visual: <HiddenTestsMini />,
       },
     ],
   },
@@ -139,7 +144,7 @@ const content: FeatureContent = {
     {
       question: 'How are assessments graded?',
       answer:
-        'Each question runs the candidate code against your test cases and scores it automatically. You can weight questions by points, so harder problems count for more, and every candidate gets one clear weighted score.',
+        'Code questions run against your test cases and are scored automatically. Written answers and open-ended code are graded by hand. You can weight questions by points, so harder problems count for more, and every candidate gets one clear weighted score.',
     },
     {
       question: 'Can I reuse questions across assessments?',
@@ -149,7 +154,7 @@ const content: FeatureContent = {
     {
       question: 'What languages are supported?',
       answer:
-        'Candidates can solve assessments in 20+ languages, and their code is graded automatically in the language they choose.',
+        'Candidates can solve assessments in any of 11 languages, and their code is graded automatically in the language they choose.',
     },
     {
       question: 'Can candidates cheat?',

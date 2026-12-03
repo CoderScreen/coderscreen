@@ -6,6 +6,7 @@ import { MDXRemote } from 'next-mdx-remote/rsc';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import { useMDXComponents } from '@/components/blog/MDXComponents';
+import { Frame, SectionHeader } from '@/components/landing/primitives';
 import { getAllBlogSlugs, getBlogPost, getRelatedPosts } from '@/lib/blog';
 import { buildBreadcrumbSchema } from '@/lib/breadcrumbs';
 import 'highlight.js/styles/github-dark.css';
@@ -37,7 +38,7 @@ function AuthorAvatar({ name }: { name: string }) {
     .toUpperCase();
 
   return (
-    <span className='flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white'>
+    <span className='flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-white'>
       {initials}
     </span>
   );
@@ -56,18 +57,20 @@ function RelatedArticles({ slug, tags }: { slug: string; tags?: string[] }) {
   }
 
   return (
-    <section className='max-w-4xl mx-auto px-4 pb-16'>
-      <h2 className='text-2xl font-bold text-gray-900 mb-6'>Related Articles</h2>
-      <div className='grid md:grid-cols-3 gap-6'>
+    <Frame>
+      <SectionHeader eyebrow='Keep reading' lead='Related articles.' />
+      <div className='grid gap-3 px-6 pb-20 md:grid-cols-3 md:px-10'>
         {related.map((post) => (
           <Link
             key={post.slug}
             href={`/blog/${post.slug}`}
-            className='block p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors'
+            className='group block rounded-2xl p-6 ring-1 ring-inset ring-gray-200 transition-colors hover:bg-[#f6f7f9]'
           >
-            <h3 className='font-semibold text-gray-900 mb-2 line-clamp-2'>{post.title}</h3>
+            <h3 className='mb-2 line-clamp-2 font-medium tracking-tight text-gray-950 group-hover:text-primary'>
+              {post.title}
+            </h3>
             {post.description && (
-              <p className='text-sm text-gray-600 line-clamp-3'>{post.description}</p>
+              <p className='text-sm text-gray-500 line-clamp-3'>{post.description}</p>
             )}
             <time className='block text-xs text-gray-400 mt-3' dateTime={post.date}>
               {dayjs(post.date).format('MMMM D, YYYY')}
@@ -75,7 +78,7 @@ function RelatedArticles({ slug, tags }: { slug: string; tags?: string[] }) {
           </Link>
         ))}
       </div>
-    </section>
+    </Frame>
   );
 }
 
@@ -253,77 +256,81 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         // biome-ignore lint/security/noDangerouslySetInnerHtml: needed for SEO schema
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
-      <article className='max-w-4xl mx-auto px-4 py-16'>
-        <Link
-          href='/blog'
-          className='inline-flex items-center text-blue-600 hover:text-blue-800 mb-8 transition-colors'
-        >
-          <svg
-            className='w-4 h-4 mr-2'
-            aria-hidden='true'
-            fill='none'
-            stroke='currentColor'
-            viewBox='0 0 24 24'
+      <Frame divider={false}>
+        <article className='mx-auto max-w-3xl px-6 pb-20 pt-12 md:pt-16'>
+          <Link
+            href='/blog'
+            className='mb-10 inline-flex items-center text-sm font-medium text-gray-500 transition-colors hover:text-gray-950'
           >
-            <path
-              strokeLinecap='round'
-              strokeLinejoin='round'
-              strokeWidth={2}
-              d='M15 19l-7-7 7-7'
-            />
-          </svg>
-          Back to Blog
-        </Link>
+            <svg
+              className='w-4 h-4 mr-2'
+              aria-hidden='true'
+              fill='none'
+              stroke='currentColor'
+              viewBox='0 0 24 24'
+            >
+              <path
+                strokeLinecap='round'
+                strokeLinejoin='round'
+                strokeWidth={2}
+                d='M15 19l-7-7 7-7'
+              />
+            </svg>
+            Back to Blog
+          </Link>
 
-        <header className='mb-10'>
-          <h1 className='text-4xl sm:text-5xl font-bold tracking-tight leading-tight text-gray-900'>
-            {post.title}
-          </h1>
-          {post.description && (
-            <p className='mt-5 text-xl leading-8 text-gray-600'>{post.description}</p>
-          )}
-          <div className='mt-8 flex items-center gap-3'>
-            <AuthorAvatar name={author} />
-            <div className='text-sm'>
-              <p className='font-semibold text-gray-900'>{author}</p>
-              <div className='flex items-center gap-2 text-gray-500'>
-                <time dateTime={post.date}>{dayjs(post.date).format('MMMM D, YYYY')}</time>
-                <span aria-hidden='true'>·</span>
-                <span>{readingTime} min read</span>
+          <header className='mb-10'>
+            <h1 className='text-balance text-4xl font-medium leading-[1.05] tracking-[-0.035em] text-gray-950 sm:text-5xl'>
+              {post.title}
+            </h1>
+            {post.description && (
+              <p className='mt-5 text-pretty text-xl leading-8 text-gray-500'>{post.description}</p>
+            )}
+            <div className='mt-8 flex items-center gap-3'>
+              <AuthorAvatar name={author} />
+              <div className='text-sm'>
+                <p className='font-medium text-gray-950'>{author}</p>
+                <div className='flex items-center gap-2 text-gray-500'>
+                  <time dateTime={post.date}>{dayjs(post.date).format('MMMM D, YYYY')}</time>
+                  <span aria-hidden='true'>·</span>
+                  <span>{readingTime} min read</span>
+                </div>
               </div>
             </div>
+          </header>
+
+          <div className='prose prose-lg prose-gray max-w-none prose-headings:font-medium prose-headings:tracking-tight prose-a:text-primary'>
+            <MDXRemote
+              source={post.content}
+              components={useMDXComponents({})}
+              options={{
+                mdxOptions: {
+                  remarkPlugins: [remarkGfm],
+                  rehypePlugins: [rehypeHighlight],
+                },
+              }}
+            />
           </div>
-        </header>
 
-        <div className='prose prose-lg max-w-none'>
-          <MDXRemote
-            source={post.content}
-            components={useMDXComponents({})}
-            options={{
-              mdxOptions: {
-                remarkPlugins: [remarkGfm],
-                rehypePlugins: [rehypeHighlight],
-              },
-            }}
-          />
-        </div>
-
-        {post.tags && post.tags.length > 0 && (
-          <footer className='mt-12 border-t border-gray-200 pt-8'>
-            <h2 className='mb-3 text-sm font-semibold text-gray-900'>Topics</h2>
-            <div className='flex flex-wrap gap-2'>
-              {post.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className='inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-600'
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </footer>
-        )}
-      </article>
+          {post.tags && post.tags.length > 0 && (
+            <footer className='mt-12 border-t border-gray-200 pt-8'>
+              <h2 className='mb-3 text-xs font-medium uppercase tracking-[0.06em] text-gray-500'>
+                Topics
+              </h2>
+              <div className='flex flex-wrap gap-2'>
+                {post.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className='inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600'
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </footer>
+          )}
+        </article>
+      </Frame>
 
       <RelatedArticles slug={slug} tags={post.tags} />
     </div>

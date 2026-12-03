@@ -1,42 +1,67 @@
+import { FaqSection } from '@/components/common/FaqSection';
 import { MarketingCTA } from '@/components/common/MarketingCTA';
-import { competitorData } from '@/lib/alternativeConfig';
+import { PageHero } from '@/components/common/PageHero';
+import { Frame, SectionHeader, TileGrid } from '@/components/landing/primitives';
 import type { RoundupPage } from '@/lib/roundupConfig';
 import { AlternativeLinks } from '../AlternativeLinks';
-import { BuyingGuide } from './BuyingGuide';
 import { FeaturesToLookFor } from './FeaturesToLookFor';
-import { RoundupBenefits } from './RoundupBenefits';
-import { RoundupFAQ } from './RoundupFAQ';
-import { RoundupHero } from './RoundupHero';
+import { LeaderboardCard } from './LeaderboardCard';
 import { RoundupList } from './RoundupList';
 import { RoundupProse } from './RoundupProse';
 import { RoundupTable } from './RoundupTable';
 import { RoundupWhyUs } from './RoundupWhyUs';
 
-interface RoundupPageViewProps {
-  roundup: RoundupPage;
-}
-
-export const RoundupPageView = ({ roundup }: RoundupPageViewProps) => {
-  // Reuse the existing cross-link section when a matching competitor entry exists.
-  const competitor = competitorData[roundup.slug];
-
+export const RoundupPageView = ({ roundup }: { roundup: RoundupPage }) => {
   return (
-    <div className='min-h-screen max-w-6xl mx-auto border border-y-0'>
-      <RoundupHero roundup={roundup} />
-      <RoundupProse title={roundup.whatIs.title} paragraphs={roundup.whatIs.paragraphs} />
+    <div className='min-h-screen bg-white'>
+      <PageHero
+        eyebrow={`${roundup.competitorName} alternatives`}
+        title={roundup.hero.title}
+        description={roundup.hero.intro}
+        primaryLabel='Try CoderScreen free'
+        secondary={{ href: '#reviews', label: 'Read the reviews' }}
+        aside={<LeaderboardCard roundup={roundup} />}
+      />
+      <RoundupProse
+        eyebrow='The basics'
+        title={roundup.whatIs.title}
+        paragraphs={roundup.whatIs.paragraphs}
+      />
       <RoundupTable roundup={roundup} />
       <RoundupList roundup={roundup} />
       <FeaturesToLookFor roundup={roundup} />
-      <BuyingGuide roundup={roundup} />
-      <RoundupBenefits roundup={roundup} />
+
+      <Frame>
+        <SectionHeader
+          eyebrow='Buying guide'
+          lead={`How to choose a ${roundup.competitorName} alternative.`}
+          trail='It depends on how you hire.'
+        />
+        <TileGrid
+          columns={2}
+          items={roundup.buyingGuide.map((segment) => ({
+            title: segment.segment,
+            description: segment.advice,
+          }))}
+        />
+        <div className='h-16' />
+      </Frame>
+
+      <Frame>
+        <SectionHeader eyebrow='Benefits' lead={roundup.benefits.title} />
+        <TileGrid columns={4} items={roundup.benefits.items} />
+        <div className='h-16' />
+      </Frame>
+
       <RoundupWhyUs roundup={roundup} />
       <RoundupProse
+        eyebrow='Methodology'
         title={roundup.methodology.title}
         paragraphs={roundup.methodology.paragraphs}
         muted
       />
-      <RoundupFAQ roundup={roundup} />
-      {competitor && <AlternativeLinks currentCompetitor={competitor} />}
+      <FaqSection items={roundup.faq} />
+      <AlternativeLinks exclude={roundup.slug} />
       <MarketingCTA />
     </div>
   );

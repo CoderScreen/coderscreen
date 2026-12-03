@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import Image from 'next/image';
 import Link from 'next/link';
 import { BlogPostGrid } from '@/components/blog/BlogPostGrid';
+import { Eyebrow, Frame, TwoToneHeading } from '@/components/landing/primitives';
 import { getBlogPosts } from '@/lib/blog';
 import { buildBreadcrumbSchema } from '@/lib/breadcrumbs';
 
@@ -35,27 +36,37 @@ export default function BlogPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
 
-      <div className='max-w-5xl mx-auto px-4 sm:px-6 py-16'>
-        {/* Header */}
-        <header className='mb-12 border-b border-gray-200 pb-8'>
-          <h1 className='text-4xl sm:text-5xl font-bold tracking-tight text-gray-900'>Blog</h1>
-          <p className='mt-3 max-w-2xl text-lg text-gray-600'>
+      <Frame divider={false}>
+        <header className='px-6 pb-14 pt-16 md:px-10 md:pt-20'>
+          <Eyebrow className='mb-5'>Blog</Eyebrow>
+          <TwoToneHeading
+            as='h1'
+            lead='How we build CoderScreen.'
+            trail='And what we are learning about hiring.'
+          />
+          <p className='mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-gray-500'>
             Deep dives on how we build CoderScreen, plus what we&apos;re learning about coding
             interviews and technical hiring.
           </p>
         </header>
+      </Frame>
 
-        {posts.length === 0 ? (
-          <div className='py-16 text-center'>
-            <p className='text-lg text-gray-500'>No posts yet. Check back soon.</p>
-          </div>
-        ) : (
-          <>
-            {/* Featured post */}
-            {featured && (
-              <Link href={`/blog/${featured.slug}`} className='group mb-16 block'>
+      {posts.length === 0 ? (
+        <Frame>
+          <p className='px-6 py-20 text-center text-lg text-gray-500'>
+            No posts yet. Check back soon.
+          </p>
+        </Frame>
+      ) : (
+        <>
+          {featured && (
+            <Frame>
+              <Link
+                href={`/blog/${featured.slug}`}
+                className='group grid grid-cols-1 items-center gap-8 px-6 py-12 md:px-10 lg:grid-cols-[1.3fr_1fr] lg:gap-12'
+              >
                 {featured.image && (
-                  <div className='mb-6 aspect-[2/1] w-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100'>
+                  <div className='aspect-[2/1] w-full overflow-hidden rounded-2xl bg-gray-100 ring-1 ring-inset ring-gray-200'>
                     <Image
                       src={featured.image}
                       alt={featured.title}
@@ -66,37 +77,43 @@ export default function BlogPage() {
                     />
                   </div>
                 )}
-                <div className='mb-2 flex items-center gap-2 text-sm text-gray-500'>
-                  <time dateTime={featured.date}>
-                    {dayjs(featured.date).format('MMMM D, YYYY')}
-                  </time>
-                  {featured.author && (
-                    <>
-                      <span aria-hidden='true'>·</span>
-                      <span>{featured.author}</span>
-                    </>
+                <div>
+                  <Eyebrow className='mb-4'>Latest</Eyebrow>
+                  <h2 className='text-balance text-2xl font-medium leading-tight tracking-[-0.025em] text-gray-950 transition-colors group-hover:text-primary md:text-[32px]'>
+                    {featured.title}
+                  </h2>
+                  {featured.description && (
+                    <p className='mt-4 text-pretty leading-relaxed text-gray-500'>
+                      {featured.description}
+                    </p>
                   )}
+                  <div className='mt-5 flex items-center gap-2 text-sm text-gray-500'>
+                    <time dateTime={featured.date}>
+                      {dayjs(featured.date).format('MMMM D, YYYY')}
+                    </time>
+                    {featured.author && (
+                      <>
+                        <span aria-hidden='true'>·</span>
+                        <span>{featured.author}</span>
+                      </>
+                    )}
+                  </div>
+                  <span className='mt-6 inline-flex items-center gap-1 text-sm font-medium text-gray-950'>
+                    Read article
+                    <RiArrowRightLine className='size-3.5 transition-transform group-hover:translate-x-0.5' />
+                  </span>
                 </div>
-                <h2 className='mb-3 text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 transition-colors group-hover:text-blue-600'>
-                  {featured.title}
-                </h2>
-                {featured.description && (
-                  <p className='max-w-3xl text-lg leading-relaxed text-gray-600'>
-                    {featured.description}
-                  </p>
-                )}
-                <span className='mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600'>
-                  Read article
-                  <RiArrowRightLine className='size-4 transition-transform group-hover:translate-x-0.5' />
-                </span>
               </Link>
-            )}
+            </Frame>
+          )}
 
-            {/* More articles — infinite scroll + "Load more" fallback */}
-            {rest.length > 0 && <BlogPostGrid posts={rest} />}
-          </>
-        )}
-      </div>
+          {rest.length > 0 && (
+            <Frame>
+              <BlogPostGrid posts={rest} />
+            </Frame>
+          )}
+        </>
+      )}
     </div>
   );
 }
