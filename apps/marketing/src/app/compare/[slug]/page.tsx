@@ -40,20 +40,11 @@ export async function generateMetadata({ params }: ComparePageProps): Promise<Me
       url: pageUrl,
       siteName: 'CoderScreen',
       type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/og-image.png`,
-          width: 1200,
-          height: 630,
-          alt: `${comparison.toolA.displayName} vs ${comparison.toolB.displayName}`,
-        },
-      ],
     },
     twitter: {
       card: 'summary_large_image',
       title: comparison.seo.title,
       description: comparison.seo.description,
-      images: [`${siteUrl}/og-image.png`],
     },
     robots: {
       index: true,

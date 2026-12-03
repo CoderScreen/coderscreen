@@ -36,15 +36,11 @@ export const metadata: Metadata = {
     url: PAGE_URL,
     siteName: 'CoderScreen',
     type: 'website',
-    images: [
-      { url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: 'CoderScreen Assessments' },
-    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: SEO.title,
     description: SEO.description,
-    images: [`${SITE_URL}/og-image.png`],
   },
   robots: {
     index: true,

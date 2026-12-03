@@ -38,17 +38,16 @@ export function BlogPostGrid({ posts }: { posts: BlogPostMetadata[] }) {
       <div className='grid gap-x-8 gap-y-12 sm:grid-cols-2'>
         {posts.slice(0, visibleCount).map((post) => (
           <Link key={post.slug} href={`/blog/${post.slug}`} className='group block'>
-            {post.image && (
-              <div className='mb-4 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-gray-100 ring-1 ring-inset ring-gray-200'>
-                <Image
-                  src={post.image}
-                  alt={post.title}
-                  width={800}
-                  height={450}
-                  className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]'
-                />
-              </div>
-            )}
+            <div className='mb-4 aspect-[1200/630] w-full overflow-hidden rounded-2xl bg-white ring-1 ring-gray-200'>
+              <Image
+                src={`/blog/${post.slug}/opengraph-image`}
+                alt=''
+                width={1200}
+                height={630}
+                unoptimized
+                className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]'
+              />
+            </div>
             <div className='mb-2 flex items-center gap-2 text-xs text-gray-500'>
               <time dateTime={post.date}>{dayjs(post.date).format('MMM D, YYYY')}</time>
               {post.author && (

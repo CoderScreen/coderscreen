@@ -65,18 +65,17 @@ export default function BlogPage() {
                 href={`/blog/${featured.slug}`}
                 className='group grid grid-cols-1 items-center gap-8 px-6 py-12 md:px-10 lg:grid-cols-[1.3fr_1fr] lg:gap-12'
               >
-                {featured.image && (
-                  <div className='aspect-[2/1] w-full overflow-hidden rounded-2xl bg-gray-100 ring-1 ring-inset ring-gray-200'>
-                    <Image
-                      src={featured.image}
-                      alt={featured.title}
-                      width={1200}
-                      height={600}
-                      priority
-                      className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]'
-                    />
-                  </div>
-                )}
+                <div className='aspect-[1200/630] w-full overflow-hidden rounded-2xl bg-white ring-1 ring-gray-200'>
+                  <Image
+                    src={`/blog/${featured.slug}/opengraph-image`}
+                    alt=''
+                    width={1200}
+                    height={630}
+                    priority
+                    unoptimized
+                    className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]'
+                  />
+                </div>
                 <div>
                   <Eyebrow className='mb-4'>Latest</Eyebrow>
                   <h2 className='text-balance text-2xl font-medium leading-tight tracking-[-0.025em] text-gray-950 transition-colors group-hover:text-primary md:text-[32px]'>

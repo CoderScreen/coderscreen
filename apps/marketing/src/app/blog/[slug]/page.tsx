@@ -107,12 +107,6 @@ export async function generateMetadata({ params }: BlogPostPageProps) {
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://coderscreen.com';
   const postUrl = `${siteUrl}/blog/${slug}`;
-  // Use the post's thumbnail as the OpenGraph/Twitter image (absolute URL for scrapers).
-  const imageUrl = post.image
-    ? post.image.startsWith('http')
-      ? post.image
-      : `${siteUrl}${post.image}`
-    : `${siteUrl}/og-image.png`;
 
   // Generate keywords from tags and extract key terms from title
   const keywords = [
@@ -139,14 +133,6 @@ export async function generateMetadata({ params }: BlogPostPageProps) {
       title: post.title,
       description: post.description || post.title,
       siteName: 'CoderScreen Blog',
-      images: [
-        {
-          url: imageUrl,
-          width: 1200,
-          height: 630,
-          alt: post.title,
-        },
-      ],
       publishedTime: post.date,
       modifiedTime: post.updatedAt || post.date,
       authors: [post.author || 'Kuba Rogut'],
@@ -158,7 +144,6 @@ export async function generateMetadata({ params }: BlogPostPageProps) {
       card: 'summary_large_image',
       title: post.title,
       description: post.description || post.title,
-      images: [imageUrl],
       creator: '@CoderScreen',
       site: '@CoderScreen',
     },
@@ -202,12 +187,6 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://coderscreen.com';
   const postUrl = `${siteUrl}/blog/${slug}`;
-  // Use the post's thumbnail as the OpenGraph/Twitter image (absolute URL for scrapers).
-  const imageUrl = post.image
-    ? post.image.startsWith('http')
-      ? post.image
-      : `${siteUrl}${post.image}`
-    : `${siteUrl}/og-image.png`;
   const author = post.author || 'Kuba Rogut';
   const readingTime = getReadingTime(post.content);
 
@@ -222,7 +201,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     '@type': 'BlogPosting',
     headline: post.title,
     description: post.description || post.title,
-    image: imageUrl,
+    image: `${postUrl}/opengraph-image`,
     datePublished: post.date,
     dateModified: post.updatedAt || post.date,
     author: {
