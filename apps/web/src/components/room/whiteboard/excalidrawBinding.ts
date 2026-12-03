@@ -29,6 +29,27 @@ const PRESENCE_FIELD = 'whiteboard';
 // Deleted elements stay as `isDeleted` tombstones so deletes reach peers.
 export const getWhiteboardMap = (doc: Y.Doc) => doc.getMap<ExcalidrawElement>('whiteboard');
 
+// Anyone in the room can write anything into the Y.Map, and Excalidraw renders
+// an `iframe` element's HTML with scripts and popups allowed. So only plain
+// drawing elements are synced, in both directions: no iframe, embeddable,
+// image (too big for the doc) or magicframe.
+const SYNCED_TYPES = new Set<string>([
+  'rectangle',
+  'diamond',
+  'ellipse',
+  'arrow',
+  'line',
+  'freedraw',
+  'text',
+  'frame',
+]);
+
+const isSyncable = (el: unknown, id: string): el is ExcalidrawElement =>
+  typeof el === 'object' &&
+  el !== null &&
+  (el as ExcalidrawElement).id === id &&
+  SYNCED_TYPES.has((el as ExcalidrawElement).type);
+
 const signature = (el: ExcalidrawElement) => `${el.version}:${el.versionNonce}`;
 
 export class ExcalidrawBinding {
@@ -89,7 +110,7 @@ export class ExcalidrawBinding {
     const remote: RemoteExcalidrawElement[] = [];
     for (const id of ids) {
       const el = this.yElements.get(id);
-      if (!el) continue;
+      if (!isSyncable(el, id)) continue;
       this.synced.set(id, signature(el));
       // reconcileElements fixes invalid indices in place; keep that off the
       // object the Y.Map holds.
@@ -113,7 +134,7 @@ export class ExcalidrawBinding {
 
     const changed = this.api
       .getSceneElementsIncludingDeleted()
-      .filter((el) => el.type !== 'image' && this.synced.get(el.id) !== signature(el));
+      .filter((el) => isSyncable(el, el.id) && this.synced.get(el.id) !== signature(el));
 
     if (changed.length > 0) {
       this.yElements.doc?.transact(() => {

@@ -58,6 +58,7 @@ export const WhiteboardView = () => {
         isCollaborating
         viewModeEnabled={isReadOnly}
         UIOptions={UI_OPTIONS}
+        validateEmbeddable={false}
         onPointerUpdate={(payload) => bindingRef.current?.onPointerUpdate(payload)}
       />
     </div>
