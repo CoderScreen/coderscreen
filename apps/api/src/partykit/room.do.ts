@@ -14,7 +14,7 @@ import { getSandboxId } from '@/lib/sandbox';
 import { getWorkspaceTemplate } from '@/lib/templates/languageTemplate';
 import { FileSyncService } from '@/sandbox/FileSyncService';
 import { AIService, ChatMessage, User } from './internal/AI.service';
-import { coalesce, DocStore, rememberServerName } from './internal/docStore';
+import { coalesce, DocStore, rememberServerName, wipeStorage } from './internal/docStore';
 import { persistWithRetry } from './internal/persist';
 import { SandboxService } from './internal/Sandbox.service';
 
@@ -187,7 +187,7 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
 
     if (!room) {
       // The room was deleted, so drop this object's copy of the document too.
-      await this.ctx.storage.deleteAll();
+      await wipeStorage(this.ctx.storage);
       throw new Error('Room not found');
     }
 
@@ -459,7 +459,7 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
     for (const connection of this.getConnections()) {
       connection.close(1000, 'Room deleted');
     }
-    await this.ctx.storage.deleteAll();
+    await wipeStorage(this.ctx.storage);
   }
 
   /**
