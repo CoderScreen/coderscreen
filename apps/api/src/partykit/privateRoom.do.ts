@@ -8,7 +8,7 @@ import postgres from 'postgres';
 import { YServer } from 'y-partyserver';
 import * as Y from 'yjs';
 import { AppContext } from '@/index';
-import { coalesce, DocStore, rememberServerName } from './internal/docStore';
+import { coalesce, DocStore, rememberServerName, wipeStorage } from './internal/docStore';
 import { persistWithRetry } from './internal/persist';
 
 // How often live notes are copied to Postgres while someone edits. Every edit
@@ -50,7 +50,7 @@ export class PrivateRoomServer extends YServer<AppContext['Bindings']> {
 
     if (!room) {
       // The room was deleted, so drop this object's copy of the notes too.
-      await this.ctx.storage.deleteAll();
+      await wipeStorage(this.ctx.storage);
       throw new Error('Room not found');
     }
 
@@ -162,7 +162,7 @@ export class PrivateRoomServer extends YServer<AppContext['Bindings']> {
     for (const connection of this.getConnections()) {
       connection.close(1000, 'Room deleted');
     }
-    await this.ctx.storage.deleteAll();
+    await wipeStorage(this.ctx.storage);
   }
 
   /**

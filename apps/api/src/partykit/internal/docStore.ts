@@ -116,6 +116,16 @@ export class DocStore {
 }
 
 /**
+ * Delete everything the object stores, including a pending alarm. At our
+ * compatibility date `deleteAll()` leaves the alarm in place, and a leftover
+ * export-retry alarm wakes the object again after its room is gone.
+ */
+export async function wipeStorage(storage: DurableObjectStorage) {
+  await storage.deleteAlarm();
+  await storage.deleteAll();
+}
+
+/**
  * partyserver gets a room's name after a hibernation wake from `ctx.id.name`.
  * Runtimes older than March 2026 (including local wrangler before then) don't
  * set it, and partyserver falls back to this storage record, which it only
