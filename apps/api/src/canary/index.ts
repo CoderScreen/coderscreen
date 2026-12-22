@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { useDb } from '@/db/client';
 import type { AppContext } from '@/index';
 import { reportError } from '@/lib/report';
+import { checkAiChat } from './ai';
 import { checkAssessmentFlow } from './assessment';
 import { CanaryFailure } from './check';
 import { ensureCanaryFixtures } from './fixtures';
@@ -10,6 +11,7 @@ import { checkInterviewRoom } from './room';
 const CHECKS = {
   'assessment-flow': checkAssessmentFlow,
   'interview-room': checkInterviewRoom,
+  'ai-chat': checkAiChat,
 } as const;
 
 /**

@@ -6,8 +6,76 @@ import { OpenAI } from 'openai';
 import postgres from 'postgres';
 import * as Y from 'yjs';
 import { AppContext } from '@/index';
-import { reportError } from '@/lib/report';
 import { DEFAULT_MODEL, resolveModel, SupportedModels } from '@/schema/ai.zod';
+
+export const createAiClient = (env: AppContext['Bindings']) =>
+  new OpenAI({
+    apiKey: env.INFISCAL_OPENROUTER_API_KEY,
+    baseURL: 'https://openrouter.ai/api/v1',
+  });
+
+// Keeps a room with a large generated file from blowing the context window.
+const MAX_FILE_CHARS = 20_000;
+const MAX_CODE_CHARS = 60_000;
+
+interface FSEntry {
+  type: 'file' | 'folder';
+  name: string;
+  parentId: string | null;
+}
+
+/** Every file in the room's workspace with its path, entry files first. */
+function workspaceFiles(doc: Y.Doc): Array<{ path: string; content: string }> {
+  const fsMap = doc.getMap<FSEntry>('fs');
+  const pathOf = (id: string, depth = 0): string => {
+    const entry = fsMap.get(id);
+    if (!entry || depth > 32) return '';
+    if (!entry.parentId) return entry.name;
+    const parent = pathOf(entry.parentId, depth + 1);
+    return parent ? `${parent}/${entry.name}` : entry.name;
+  };
+
+  const files: Array<{ path: string; content: string }> = [];
+  fsMap.forEach((entry, id) => {
+    if (entry.type !== 'file') return;
+    const path = pathOf(id);
+    if (path) files.push({ path, content: doc.getText(`file:${id}`).toJSON() });
+  });
+  return files.sort(
+    (a, b) => a.path.split('/').length - b.path.split('/').length || a.path.localeCompare(b.path)
+  );
+}
+
+function formatWorkspace(doc: Y.Doc, language: string): string {
+  let budget = MAX_CODE_CHARS;
+  const sections: string[] = [];
+  for (const { path, content } of workspaceFiles(doc)) {
+    if (budget <= 0) {
+      sections.push(`(${path} and other files left out for length)`);
+      break;
+    }
+    const limit = Math.min(MAX_FILE_CHARS, budget);
+    const body =
+      content.length > limit ? `${content.slice(0, limit)}\n... (truncated)` : content || '(empty)';
+    budget -= body.length;
+    sections.push(`File: ${path}\n\`\`\`${language}\n${body}\n\`\`\``);
+  }
+  return sections.length > 0 ? sections.join('\n\n') : '(no files)';
+}
+
+/** The question's instructions as plain text, one line per block. */
+function xmlToText(node: Y.XmlElement | Y.XmlFragment | Y.XmlText | Y.XmlHook): string {
+  if (node instanceof Y.XmlText) {
+    return node
+      .toDelta()
+      .map((op: { insert?: unknown }) => (typeof op.insert === 'string' ? op.insert : ''))
+      .join('');
+  }
+  if (node instanceof Y.XmlHook) return '';
+  const children = node.toArray();
+  const inline = children.every((child) => child instanceof Y.XmlText);
+  return children.map(xmlToText).join(inline ? '' : '\n');
+}
 
 export interface User {
   id: string;
@@ -74,10 +142,7 @@ Be encouraging but thorough in your evaluation. Focus on understanding their tho
     this.document = document;
     this.room = room;
 
-    this.client = new OpenAI({
-      apiKey: this.env.INFISCAL_OPENROUTER_API_KEY,
-      baseURL: 'https://openrouter.ai/api/v1',
-    });
+    this.client = createAiClient(this.env);
   }
 
   /**
@@ -111,26 +176,21 @@ Be encouraging but thorough in your evaluation. Focus on understanding their tho
   async streamResponse(params: {
     userMessage: ChatMessage & { user: User };
     assistantMessage: ChatMessage;
-  }) {
+  }): Promise<{ messages: ChatMessage[]; error: Error | null }> {
     const { userMessage, assistantMessage } = params;
 
     const baseResponseMsg = assistantMessage;
-    const rawCodeValue = this.document.getText('code');
-    const currentCode = rawCodeValue.toJSON();
-    const rawLanguageValue = this.document.getText('language');
-    const currentLanguage = rawLanguageValue.toJSON();
-    const rawInstructionsValue = this.document.getXmlFragment('instructions');
-    const instructionsValue = rawInstructionsValue.toArray();
+    const currentLanguage = this.document.getText('language').toJSON();
+    const instructions = xmlToText(this.document.getXmlFragment('instructions')).trim();
 
-    // Create enhanced user message with context
+    // Code lives in the workspace files (`fs` map), not the old single `code` text.
     const contextInfo = `
 Current Interview Context:
 - Programming Language: ${currentLanguage}
-- Problem Instructions: ${JSON.stringify(instructionsValue)}
+- Problem Instructions:
+${instructions || '(none)'}
 - Candidate's Current Code:
-\`\`\`${currentLanguage}
-${currentCode}
-\`\`\`
+${formatWorkspace(this.document, currentLanguage)}
 
 User's question: ${userMessage.content}
 `;
@@ -141,27 +201,33 @@ User's question: ${userMessage.content}
     };
 
     const result: ChatMessage[] = [enhancedUserMessage];
+    const model = this.getModel();
 
     try {
       const messagesArray = this.getMessagesArray();
-      const model = this.getModel();
 
-      // Get conversation history
+      // Earlier turns only: not this question, its "Thinking..." placeholder,
+      // or replies that failed.
       const conversationHistory = messagesArray
         .toArray()
-        .filter((msg) => msg.id !== enhancedUserMessage.id)
+        .filter(
+          (msg) =>
+            msg.id !== userMessage.id &&
+            msg.id !== baseResponseMsg.id &&
+            msg.success !== false &&
+            !msg.isStreaming
+        )
         .map((msg) => ({
           role: msg.role,
           content: msg.content,
         }));
 
-      // Make streaming request to OpenAI
       const stream = await this.client.chat.completions.create({
         model,
         messages: [
           { role: 'system' as const, content: AIService.SYSTEM_PROMPT },
           ...conversationHistory,
-          enhancedUserMessage,
+          { role: 'user' as const, content: contextInfo },
         ],
         temperature: AIService.TEMPERATURE,
         max_tokens: AIService.MAX_TOKENS,
@@ -213,23 +279,23 @@ User's question: ${userMessage.content}
       });
     } catch (error) {
       console.error('Error streaming AI response:', error);
-      // The candidate only sees "Ran into an error", so this is the only signal
-      // that the provider is failing (a revoked key failed every reply for weeks).
-      reportError(error, {
-        tags: {
-          feature: 'ai',
-          roomId: this.room.id,
-          providerStatus: String((error as { status?: unknown }).status ?? 'none'),
-        },
-      });
       const errorMessage = this.handleStreamingError(baseResponseMsg.id, error as Error);
 
       if (errorMessage) {
         result.push(errorMessage);
       }
+
+      // Sentry isn't set up inside Durable Object RPC calls, so reporting here
+      // is dropped silently. The caller rethrows this for the Worker to report.
+      const status = (error as { status?: unknown }).status;
+      const reason = error instanceof Error ? error.message : String(error);
+      return {
+        messages: result,
+        error: new Error(`AI reply failed (${model}, status ${status ?? 'none'}): ${reason}`),
+      };
     }
 
-    return result;
+    return { messages: result, error: null };
   }
 
   /**
