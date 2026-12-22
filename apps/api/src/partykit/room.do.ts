@@ -662,14 +662,18 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
       throw new Error('AI service not found');
     }
 
-    // Start streaming AI response
-    const messages = await this.aiService.streamResponse(params);
+    const { messages, error } = await this.aiService.streamResponse(params);
 
-    this.ctx.waitUntil(
-      reportOnFailure(this.aiService.onComplete(messages), {
-        tags: { feature: 'ai', op: 'save-messages', roomId: this.getRoom().id },
-      })
-    );
+    // Errors are thrown back to the calling Worker rather than reported here:
+    // Sentry has no client inside Durable Object RPC methods, which is how a
+    // dead OpenRouter key failed every reply without a single report.
+    try {
+      await this.aiService.onComplete(messages);
+    } catch (saveError) {
+      if (!error) throw saveError;
+      console.error('Failed to save AI chat messages:', saveError);
+    }
+    if (error) throw error;
   }
 
   private async handleUserJoin(user: (User | undefined)[]) {
