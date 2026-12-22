@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { getServerByName } from 'partyserver';
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
+import { aiCanary } from '@/canary/ai';
 import { CANARY } from '@/canary/fixtures';
 import { runCanaryChecks } from '@/jobs';
 import { CodeRunService } from '@/services/CodeRun.service';
@@ -42,6 +43,11 @@ function stubRoomRunner(opts: { broken?: boolean } = {}) {
   });
 }
 
+/** Stands in for OpenRouter; `content: ''` is a model that gives no reply. */
+function stubAiReply(content = 'OK') {
+  return vi.spyOn(aiCanary, 'reply').mockResolvedValue({ content, finishReason: 'stop' });
+}
+
 const canaryAttempts = () =>
   db()
     .select()
@@ -52,6 +58,7 @@ describe('production checks', () => {
   it('pass when the assessment and interview flows work', async () => {
     stubCodeRunner((code) => code.includes('a + b'));
     stubRoomRunner();
+    stubAiReply();
     const emails = captureEmails();
 
     expect(await run()).toEqual([]);
@@ -75,6 +82,7 @@ describe('production checks', () => {
   it('report the assessment flow when grading is broken', async () => {
     stubCodeRunner(() => false);
     stubRoomRunner();
+    stubAiReply();
 
     expect(await run()).toEqual(['assessment-flow']);
   });
@@ -82,13 +90,31 @@ describe('production checks', () => {
   it('report the interview room when its code does not run', async () => {
     stubCodeRunner((code) => code.includes('a + b'));
     stubRoomRunner({ broken: true });
+    stubAiReply();
 
     expect(await run()).toEqual(['interview-room']);
+  });
+
+  it('report the AI chat when the model gives no reply', async () => {
+    stubCodeRunner((code) => code.includes('a + b'));
+    stubRoomRunner();
+    stubAiReply('');
+
+    expect(await run()).toEqual(['ai-chat']);
+  });
+
+  it('report the AI chat when OpenRouter rejects the key', async () => {
+    stubCodeRunner((code) => code.includes('a + b'));
+    stubRoomRunner();
+    vi.spyOn(aiCanary, 'reply').mockRejectedValue(new Error('401 User not found.'));
+
+    expect(await run()).toEqual(['ai-chat']);
   });
 
   it('set up the canary org once and reuse it', async () => {
     stubCodeRunner((code) => code.includes('a + b'));
     stubRoomRunner();
+    stubAiReply();
 
     expect(await run()).toEqual([]);
     expect(await run()).toEqual([]);
