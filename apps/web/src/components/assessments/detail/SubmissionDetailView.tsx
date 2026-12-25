@@ -521,7 +521,10 @@ const QuestionResult = ({ question, index }: { question: QuestionDetail; index: 
           <div>
             <MutedText className='text-xs mb-1.5 block'>{codeLabel}</MutedText>
             {written ? (
-              <div className='rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 whitespace-pre-wrap'>
+              <div
+                className='rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 whitespace-pre-wrap'
+                data-ph-mask
+              >
                 {code}
               </div>
             ) : (
@@ -617,7 +620,7 @@ const QuestionResult = ({ question, index }: { question: QuestionDetail; index: 
                         <TableCell className='font-mono text-xs'>
                           {formatValue(r.expectedReturn)}
                         </TableCell>
-                        <TableCell className='font-mono text-xs'>
+                        <TableCell className='font-mono text-xs' data-ph-mask>
                           {r.actualOutput || '-'}
                           {r.stderr && (
                             <div className='text-xs text-red-600 mt-0.5 whitespace-pre-wrap'>

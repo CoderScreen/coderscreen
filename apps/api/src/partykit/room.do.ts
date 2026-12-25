@@ -2,6 +2,8 @@ import { getSandbox } from '@cloudflare/sandbox';
 import { Id } from '@coderscreen/common/id';
 import { RoomEntity, roomTable } from '@coderscreen/db/room.db';
 import { RoomContentEntity, roomContentTable } from '@coderscreen/db/roomContent.db';
+import { type Actor, eventsKind, type KnownEvent, SYSTEM_ACTOR } from '@coderscreen/recording';
+import { yjsDocKind } from '@coderscreen/recording/yjs-doc';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle, PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type { Connection, ConnectionContext } from 'partyserver';
@@ -12,6 +14,9 @@ import { AppContext } from '@/index';
 import { reportOnFailure } from '@/lib/report';
 import { getSandboxId } from '@/lib/sandbox';
 import { getWorkspaceTemplate } from '@/lib/templates/languageTemplate';
+import { RecordingObjects } from '@/recording/objects';
+import { LiveRecorder } from '@/recording/recorder';
+import { openRoomRecording, startFinalize } from '@/recording/store';
 import { FileSyncService } from '@/sandbox/FileSyncService';
 import { AIService, ChatMessage, User } from './internal/AI.service';
 import { coalesce, DocStore, rememberServerName, wipeStorage } from './internal/docStore';
@@ -28,6 +33,18 @@ const FS_MAP_KEY = 'fs';
 // How often a live room copies its document to Postgres while people edit.
 // Every edit is already saved to the Durable Object's own storage.
 const EXPORT_INTERVAL_MS = 5 * 60 * 1000;
+
+// Most interviews are never formally ended, so a recording is also finished
+// once everyone has been gone this long.
+const RECORDING_IDLE_MS = 2 * 60 * 60 * 1000;
+const RECORDING_RETRY_MS = 15 * 60 * 1000;
+const RECORDING_DUE_KEY = 'recordingDueAt';
+
+// Kept on each connection, so it survives hibernation: who is behind it.
+const CONNECTION_ACTOR_KEY = 'recordingActor';
+type RoomConnection = Connection<{ [CONNECTION_ACTOR_KEY]?: Actor }>;
+const isConnection = (origin: unknown): origin is RoomConnection =>
+  typeof origin === 'object' && origin !== null && 'setState' in origin;
 
 // Helper function to generate unique ID for files and folders
 const generateId = (): string => {
@@ -147,6 +164,7 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
   private room: RoomEntity | null = null;
   private trackedUserIds: Set<string> = new Set();
   private docStore: DocStore | null = null;
+  private recorder: LiveRecorder | null = null;
   private lastExportAt = 0;
   private purged = false;
   private sandboxPrepared = false;
@@ -205,6 +223,8 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
       this.trackedUserIds.add(user.id);
     }
 
+    await this.startRecording(room);
+
     // Mirror edits to the sandbox filesystem. Observing is free; writing every
     // file and warming the container waits until someone is connected (see
     // prepareSandbox), since onLoad also runs for alarms.
@@ -220,14 +240,135 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
 
     this.document.awareness.on(
       'change',
-      ({ added }: { added: number[]; updated: number[]; removed: number[] }) => {
-        const addedUsers = added.map((id) => {
+      (
+        { added, updated }: { added: number[]; updated: number[]; removed: number[] },
+        origin: unknown
+      ) => {
+        const userOf = (id: number) => {
           const state = this.document.awareness.getStates().get(id) as { user: User } | undefined;
           return state?.user;
-        });
-        this.handleUserJoin(addedUsers);
+        };
+        this.recordJoin(origin, [...added, ...updated].map(userOf).find(Boolean));
+        this.handleUserJoin(added.map(userOf));
       }
     );
+  }
+
+  /**
+   * Record this room, or carry on with its recording. Problems are reported
+   * and skipped: the interview has to work whether or not it's recorded.
+   */
+  private async startRecording(room: RoomEntity) {
+    const recorder = new LiveRecorder(
+      this.ctx,
+      this.env.RECORDINGS_BUCKET,
+      [
+        { name: 'doc', kind: yjsDocKind },
+        { name: 'events', kind: eventsKind },
+      ],
+      (err, step) => this.reportRecording(err, step)
+    );
+
+    try {
+      const resumed = recorder.resume();
+      // An ended interview is only worth loading to finish its recording.
+      if (room.status === 'completed' && !recorder.hasChanges) return;
+      if (!resumed) {
+        const { id, created } = await openRoomRecording(this.getDb(), room);
+        const objects = new RecordingObjects(this.env.RECORDINGS_BUCKET, room.organizationId, id);
+        const existing = created ? [] : await objects.listStreams();
+        recorder.begin({
+          orgId: room.organizationId,
+          recordingId: id,
+          snapshots: { doc: yjsDocKind.encodeSnapshot(this.document) },
+          existing,
+        });
+      }
+    } catch (err) {
+      this.reportRecording(err, 'start');
+      return;
+    }
+
+    // Nothing is awaited between the snapshot and this, so no edit is missed.
+    this.document.on('updateV2', (update: Uint8Array, origin: unknown) => {
+      this.recorder?.add('doc', this.actorOf(origin), update);
+    });
+    this.recorder = recorder;
+    this.ctx.waitUntil(recorder.catchUp().catch((err) => this.reportRecording(err, 'upload')));
+  }
+
+  private reportRecording(err: unknown, step: string) {
+    this.ctx.waitUntil(
+      reportOnFailure(Promise.reject(err), {
+        tags: { feature: 'recording', step, roomId: this.name },
+      })
+    );
+  }
+
+  private actorOf(origin: unknown): Actor {
+    if (!isConnection(origin)) return SYSTEM_ACTOR;
+    return origin.state?.[CONNECTION_ACTOR_KEY] ?? { id: `connection:${origin.id}`, kind: 'human' };
+  }
+
+  /** Awareness says who is behind a connection. Remember it, to credit their edits. */
+  private recordJoin(origin: unknown, user: User | undefined) {
+    if (!this.recorder || !isConnection(origin) || !user?.id) return;
+    const known = origin.state?.[CONNECTION_ACTOR_KEY];
+    // Guests choose their own name and id, and connection state is size-limited.
+    const actor: Actor = {
+      id: String(user.id).slice(0, 100),
+      kind: 'human',
+      name: String(user.name ?? '').slice(0, 100),
+    };
+    if (known?.id === actor.id && known.name === actor.name) return;
+    origin.setState((prev) => ({ ...prev, [CONNECTION_ACTOR_KEY]: actor }));
+    if (!known) this.recordEvent(actor, { type: 'join' });
+  }
+
+  private recordEvent(actor: Actor, event: KnownEvent) {
+    this.recorder?.add('events', actor, event);
+  }
+
+  /** Upload the rest of the recording and have it checked. Retried by alarm if that fails. */
+  private async finishRecording() {
+    const recorder = this.recorder;
+    if (!recorder) return;
+    try {
+      await recorder.finalize(
+        () => yjsDocKind.fingerprint(this.document),
+        (recordingId, doc) =>
+          startFinalize(this.env, this.getDb(), { recordingId, fingerprints: { doc } })
+      );
+      // An ended room is read-only, so there's nothing more to record.
+      if (this.getRoom().status === 'completed') {
+        recorder.stop();
+        this.recorder = null;
+      }
+    } catch (err) {
+      this.reportRecording(err, 'finalize');
+      if (!this.purged) await this.finishRecordingAt(Date.now() + RECORDING_RETRY_MS);
+    }
+  }
+
+  /** The room has a single alarm, shared with export retries: never push back an earlier one. */
+  private async finishRecordingAt(at: number) {
+    await this.ctx.storage.put(RECORDING_DUE_KEY, at);
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  private async finishRecordingIfDue() {
+    const dueAt = await this.ctx.storage.get<number>(RECORDING_DUE_KEY);
+    if (dueAt === undefined || this.purged) return;
+    // Someone came back. Their leaving sets a new time.
+    const [connected] = this.getConnections();
+    if (connected && this.getRoom().status !== 'completed') return;
+    if (Date.now() < dueAt) {
+      await this.finishRecordingAt(dueAt);
+      return;
+    }
+    await this.ctx.storage.delete(RECORDING_DUE_KEY);
+    await this.finishRecording();
   }
 
   onConnect(connection: Connection, ctx: ConnectionContext) {
@@ -403,6 +544,7 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
       return;
     }
 
+    this.recorder?.flush();
     await this.getDocStore().save(this.document);
 
     if (Date.now() - this.lastExportAt >= EXPORT_INTERVAL_MS) {
@@ -414,8 +556,13 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
     this.ctx.waitUntil(this.exportSnapshot().catch(() => this.getDocStore().scheduleExportRetry()));
   }
 
-  /** Retry for an export that failed (see DocStore.scheduleExportRetry). */
   async onAlarm() {
+    await this.retryExport();
+    await this.finishRecordingIfDue();
+  }
+
+  /** Retry for an export that failed (see DocStore.scheduleExportRetry). */
+  private async retryExport() {
     if (this.purged || !(await this.getDocStore().hasUnexportedChanges())) {
       return;
     }
@@ -423,6 +570,9 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
   }
 
   onClose(connection: Connection, code: number, reason: string, wasClean: boolean) {
+    const actor = this.actorOf(connection);
+    if (actor.name !== undefined) this.recordEvent(actor, { type: 'leave' });
+
     super.onClose(connection, code, reason, wasClean);
 
     // Closed sockets are no longer listed, so this is empty once the last
@@ -430,6 +580,9 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
     const [stillConnected] = this.getConnections();
     if (!stillConnected) {
       this.ctx.waitUntil(this.persistNow());
+      if (this.recorder) {
+        this.ctx.waitUntil(this.finishRecordingAt(Date.now() + RECORDING_IDLE_MS));
+      }
     }
   }
 
@@ -440,6 +593,7 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
     }
 
     try {
+      this.recorder?.flush();
       await this.getDocStore().save(this.document);
       await this.exportSnapshot();
     } catch (err) {
@@ -456,6 +610,7 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
    */
   async purge() {
     this.purged = true;
+    this.recorder?.stop();
     for (const connection of this.getConnections()) {
       connection.close(1000, 'Room deleted');
     }
@@ -605,6 +760,7 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
 
     // Ending the interview should leave the final state in Postgres.
     await this.persistNow();
+    if (status === 'completed') this.ctx.waitUntil(this.finishRecording());
   }
 
   private getDb() {

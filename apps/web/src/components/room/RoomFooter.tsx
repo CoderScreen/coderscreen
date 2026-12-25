@@ -7,7 +7,7 @@ import { User } from '@/query/realtime/chat.query';
 
 export const RoomFooter = () => {
   const { activeUsers, inactiveUsers } = useActiveUsers();
-  const { isConnected } = useRoomContext();
+  const { isConnected, currentStatus } = useRoomContext();
 
   return (
     <div className='border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60'>
@@ -28,6 +28,13 @@ export const RoomFooter = () => {
               {isConnected ? 'Live' : 'Disconnected'}
             </span>
           </div>
+
+          {/* Signed-in people skip the join screen, so this is the only place they're told. */}
+          {currentStatus !== 'completed' && (
+            <span className='text-xs text-muted-foreground'>
+              This session is recorded so the hiring team can review it.
+            </span>
+          )}
         </div>
 
         {/* Right side - Connected users with tracked users tooltip */}

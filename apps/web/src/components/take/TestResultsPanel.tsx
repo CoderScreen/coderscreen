@@ -259,6 +259,7 @@ const ValueBlock = ({
   <div>
     <p className='text-sm text-gray-500 mb-1.5'>{title}</p>
     <div
+      data-ph-mask
       className={`rounded-lg px-4 py-3 font-mono text-sm whitespace-pre-wrap break-all ${
         tone === 'error' ? 'bg-red-50 text-red-700' : 'bg-gray-100 text-gray-900'
       }`}

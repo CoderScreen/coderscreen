@@ -1,5 +1,6 @@
 import { getSandbox } from '@cloudflare/sandbox';
 import { generateId } from '@coderscreen/common/id';
+import { recordingTable } from '@coderscreen/db/recording.db';
 import { roomTable } from '@coderscreen/db/room.db';
 import { roomContentTable } from '@coderscreen/db/roomContent.db';
 import { eq } from 'drizzle-orm';
@@ -9,10 +10,14 @@ import * as Y from 'yjs';
 import { useDb } from '@/db/client';
 import type { AppContext } from '@/index';
 import { getSandboxId } from '@/lib/sandbox';
+import { RecordingObjects } from '@/recording/objects';
 import { LANGUAGE_CONFIG } from '@/sandbox/languageCommands';
 import { CodeRunService } from '@/services/CodeRun.service';
-import { CanaryFailure, expect, step } from './check';
+import { CanaryFailure, expect, sleep, step } from './check';
 import { CANARY } from './fixtures';
+
+// Finishing a recording takes a few seconds, plus its retries.
+const RECORDING_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** The text of the room's entry file (e.g. main.py), or null if there is none. */
 function entryFileText(doc: Y.Doc, fileName: string): Y.Text | null {
@@ -26,8 +31,8 @@ function entryFileText(doc: Y.Doc, fileName: string): Y.Text | null {
 /**
  * Runs an interview the way people do: write code and notes in a new room, run
  * the code in the sandbox, end the interview, then read back what was saved to
- * Postgres. Ending an interview losing the code and notes is what happened to
- * customers before, so that is the last and most important step.
+ * Postgres and check the interview's recording. Ending an interview losing the code and notes is what happened to
+ * customers before, so that is the most important step.
  */
 export async function checkInterviewRoom(ctx: Context<AppContext>) {
   const db = useDb(ctx);
@@ -46,6 +51,13 @@ export async function checkInterviewRoom(ctx: Context<AppContext>) {
       userId: CANARY.userId,
     })
   );
+
+  const findRecording = () =>
+    db
+      .select()
+      .from(recordingTable)
+      .where(eq(recordingTable.roomId, roomId))
+      .then((r) => r[0]);
 
   const room = await step('open', () => getServerByName(env.Room, roomId));
 
@@ -103,10 +115,32 @@ export async function checkInterviewRoom(ctx: Context<AppContext>) {
         throw new CanaryFailure('saved', `saved status is ${row.status}, not completed`);
       }
     });
+
+    // `ready` means the recording was replayed from R2 and ended on exactly
+    // the document the room had.
+    await step('recorded', async () => {
+      const deadline = Date.now() + RECORDING_TIMEOUT_MS;
+      let recording = await findRecording();
+      while (recording?.status === 'recording' || recording?.status === 'finalizing') {
+        if (Date.now() > deadline) break;
+        await sleep(1000);
+        recording = await findRecording();
+      }
+      expect(recording?.status === 'ready', 'recorded', 'the recording is not ready', {
+        status: recording?.status ?? 'missing',
+        problems: recording?.problems,
+      });
+    });
   } finally {
+    const recording = await findRecording().catch(() => undefined);
     // Leave nothing behind: the room row (and its saved content), the room's
     // stored document, and the sandbox container.
     await room.purge().catch(() => {});
+    if (recording) {
+      await new RecordingObjects(env.RECORDINGS_BUCKET, CANARY.orgId, recording.id)
+        .deleteAll()
+        .catch(() => {});
+    }
     await db
       .delete(roomTable)
       .where(eq(roomTable.id, roomId))

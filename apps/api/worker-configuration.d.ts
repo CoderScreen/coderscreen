@@ -27,6 +27,7 @@ declare namespace Cloudflare {
 		PrivateRoom: DurableObjectNamespace<import("./src/index").PrivateRoomServer>;
 		ASSETS_BUCKET: R2Bucket;
 		RECORDINGS_BUCKET: R2Bucket;
+		RECORDING_FINALIZE: Workflow<import("./src/recording/finalize").FinalizeParams>;
 		API_RATE_LIMITER: RateLimit;
 		HYPERDRIVE?: Hyperdrive;
 		GRADING_QUEUE: Queue<import("./src/jobs").FinalGradingMessage>;

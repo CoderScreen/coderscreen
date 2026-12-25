@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { GuestRoomHeader } from '@/components/room/guest/GuestRoomHeader';
 import { RoomFooter } from '@/components/room/RoomFooter';
 import { RoomProvider, useRoomContext } from '@/contexts/RoomContext';
-import { type Guest, getGuest, setGuest } from '@/lib/guest';
+import { getGuest, hasJoinedRoom, rememberJoinedRoom, setGuest } from '@/lib/guest';
+import { useCurrentRoomId } from '@/lib/params';
 import { usePublicRoom } from '@/query/publicRoom.query';
 import { getRandomColor } from '@/query/realtime/utils';
 import {
@@ -16,28 +17,21 @@ import { GuestStartView } from './GuestStartView';
 import { GuestSummaryView } from './GuestSummaryView';
 
 export const GuestRoomView = () => {
-  const [guestInfo, setGuestInfo] = useState<Guest | null>(null);
+  const roomId = useCurrentRoomId();
+  const [guest] = useState(getGuest);
+  const [hasJoined, setHasJoined] = useState(() => guest !== null && hasJoinedRoom(roomId));
   const { publicRoom, isLoading } = usePublicRoom();
 
-  // Load guest info from localStorage on mount
-  useEffect(() => {
-    if (!guestInfo) {
-      const guest = getGuest();
-      if (guest) {
-        setGuestInfo(guest);
-      }
-    }
-  }, [guestInfo]);
-
   const handleJoinAsGuest = (name: string, email: string) => {
-    const newGuest = {
-      id: crypto.randomUUID(),
+    setGuest({
+      // Someone else may be using this browser now.
+      id: guest?.name === name ? guest.id : crypto.randomUUID(),
       name,
       color: getRandomColor(name),
       email,
-    };
-    setGuest(newGuest);
-    setGuestInfo(newGuest);
+    });
+    rememberJoinedRoom(roomId);
+    setHasJoined(true);
   };
 
   // Show loading state while room data is being fetched
@@ -56,12 +50,12 @@ export const GuestRoomView = () => {
     return <GuestSummaryView />;
   }
 
-  // If room is not active, show start view with appropriate message or If no guest info and room is active, show the start view
-  if (publicRoom?.status !== 'active' || !guestInfo) {
-    return <GuestStartView onJoinAsGuest={handleJoinAsGuest} />;
+  // If room is not active, show start view with appropriate message or if they haven't joined this room yet, show the start view
+  if (publicRoom?.status !== 'active' || !hasJoined) {
+    return <GuestStartView guest={guest} onJoinAsGuest={handleJoinAsGuest} />;
   }
 
-  // If guest info exists and room is active, show the room content
+  // If they've joined and the room is active, show the room content
   return (
     <RoomProvider>
       <GuestRoomContent />

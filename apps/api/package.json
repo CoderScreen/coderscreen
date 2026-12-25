@@ -35,6 +35,7 @@
 		"@coderscreen/common": "workspace:^",
 		"@coderscreen/db": "workspace:^",
 		"@coderscreen/email": "workspace:^",
+		"@coderscreen/recording": "workspace:^",
 		"@daytonaio/sdk": "0.21.1",
 		"@hono/zod-validator": "^0.7.0",
 		"@modelcontextprotocol/sdk": "^1.29.0",
