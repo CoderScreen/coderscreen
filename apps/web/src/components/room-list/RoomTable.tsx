@@ -27,6 +27,7 @@ import {
   RiDeleteBinLine,
   RiLink,
   RiMore2Line,
+  RiPlayLine,
   RiSearchLine,
 } from '@remixicon/react';
 import { Link, useRouter } from '@tanstack/react-router';
@@ -36,6 +37,7 @@ import { LanguageIcon } from '@/components/common/LanguageIcon';
 import { Shortcut } from '@/components/common/Shortcut';
 import { formatDatetime, formatRelativeDatetime } from '@/lib/dateUtils';
 import { formatSlug } from '@/lib/slug';
+import { useRecordedRooms } from '@/query/recording.query';
 import { useCreateRoom, useDeleteRoom } from '@/query/room.query';
 
 interface RoomTableProps {
@@ -59,7 +61,7 @@ const StatusBadge = ({ status }: { status: RoomSchema['status'] }) => {
   }
 };
 
-const RowActions = ({ room }: { room: RoomSchema }) => {
+const RowActions = ({ room, hasPlayback }: { room: RoomSchema; hasPlayback: boolean }) => {
   const { deleteRoom } = useDeleteRoom();
 
   const handleCopyLink = () => {
@@ -80,6 +82,13 @@ const RowActions = ({ room }: { room: RoomSchema }) => {
 
   return (
     <div className='flex items-center gap-2'>
+      {hasPlayback && (
+        <Link to='/room/$roomId/playback' params={{ roomId: room.id }}>
+          <Button variant='secondary' icon={RiPlayLine}>
+            Playback
+          </Button>
+        </Link>
+      )}
       <Link to={'/room/$roomId'} params={{ roomId: room.id }}>
         <Button variant='secondary' icon={RiCornerDownRightLine} iconPosition='right'>
           Enter
@@ -118,6 +127,8 @@ const RowActions = ({ room }: { room: RoomSchema }) => {
 };
 
 export function RoomTable({ rooms, isLoading, noRooms }: RoomTableProps) {
+  const { data: recordedRooms } = useRecordedRooms();
+
   return (
     <TableRoot>
       <Table>
@@ -155,7 +166,10 @@ export function RoomTable({ rooms, isLoading, noRooms }: RoomTableProps) {
                     {formatSlug(room.language)}
                   </span>
 
-                  <RowActions room={room} />
+                  <RowActions
+                    room={room}
+                    hasPlayback={recordedRooms?.has(room.id as `r_${string}`) ?? false}
+                  />
                 </TableCell>
               </TableRow>
             ))

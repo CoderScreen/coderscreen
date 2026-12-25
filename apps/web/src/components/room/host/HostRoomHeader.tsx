@@ -16,6 +16,7 @@ import {
   RiCloseLine,
   RiCornerDownLeftLine,
   RiEditLine,
+  RiPlayLine,
 } from '@remixicon/react';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -79,6 +80,7 @@ export const HostRoomHeader = () => {
 
   const handleEndInterview = async () => {
     await endRoom();
+    setIsEndInterviewOpen(false);
   };
 
   useEffect(() => {
@@ -149,11 +151,16 @@ export const HostRoomHeader = () => {
             {/* <Shortcut cmd _key='E' /> */}
           </Button>
         ) : (
-          <Link to='/' className='flex items-center gap-2'>
-            <Button variant='secondary' icon={RiCornerDownLeftLine}>
-              Back to Home
-            </Button>
-          </Link>
+          <>
+            <Link to='/room/$roomId/playback' params={{ roomId: room.id }}>
+              <Button icon={RiPlayLine}>Watch playback</Button>
+            </Link>
+            <Link to='/' className='flex items-center gap-2'>
+              <Button variant='secondary' icon={RiCornerDownLeftLine}>
+                Back to Home
+              </Button>
+            </Link>
+          </>
         )}
       </div>
 

@@ -31,4 +31,9 @@ export function initPostHog() {
   });
 }
 
+/** Count something people do. */
+export const capture = (event: string, properties?: Record<string, unknown>) => {
+  if (isPostHogEnabled) posthog.capture(event, properties);
+};
+
 export { posthog };

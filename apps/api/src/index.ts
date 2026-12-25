@@ -34,6 +34,7 @@ import { candidateAssessmentRouter } from './routes/assessment/candidateAssessme
 import { assessmentRouter, candidateRouter } from './routes/assessment.routes';
 import { assetRouter } from './routes/asset.routes';
 import { questionLibraryRouter } from './routes/questionLibrary.routes';
+import { recordingRouter } from './routes/recording.routes';
 import { publicRoomRouter } from './routes/room/publicRoom.routes';
 import { roomRouter } from './routes/room.routes';
 import { supportRouter } from './routes/support.routes';
@@ -124,6 +125,7 @@ const app = new Hono<AppContext>()
   .route('/assets', assetRouter)
   .route('/templates', templateRouter)
   .route('/rooms', roomRouter)
+  .route('/recordings', recordingRouter)
   .route('/billing', billingRouter)
   .route('/assessments', candidateAssessmentRouter)
   .route('/assessments', assessmentRouter)

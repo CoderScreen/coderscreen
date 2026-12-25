@@ -73,6 +73,11 @@ export class RecordingObjects implements SegmentSource {
     });
   }
 
+  async getIndex(): Promise<RecordingIndex | null> {
+    const object = await this.bucket.get(indexKey(this.orgId, this.recordingId));
+    return object?.json<RecordingIndex>() ?? null;
+  }
+
   async deleteAll(): Promise<void> {
     const prefix = recordingPrefix(this.orgId, this.recordingId);
     for (;;) {

@@ -44,7 +44,7 @@ const SYNCED_TYPES = new Set<string>([
   'frame',
 ]);
 
-const isSyncable = (el: unknown, id: string): el is ExcalidrawElement =>
+export const isSyncable = (el: unknown, id: string): el is ExcalidrawElement =>
   typeof el === 'object' &&
   el !== null &&
   (el as ExcalidrawElement).id === id &&
