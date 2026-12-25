@@ -26,10 +26,12 @@ import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDeleteDialog } from '@/components/common/ConfirmDeleteDialog';
-import { questionDescriptionExtensions } from '@/components/questions/descriptionExtensions';
+import {
+  questionDescriptionClass,
+  questionDescriptionExtensions,
+} from '@/components/questions/descriptionExtensions';
 import { SignatureEditor } from '@/components/questions/SignatureEditor';
 import { TestCaseRow, type TestCaseRowData } from '@/components/questions/TestCaseRow';
-import { tiptapContentClass } from '@/components/room/tiptap/editorStyles';
 import { TipTapHeader } from '@/components/room/tiptap/TipTapHeader';
 import { useCreateQuestion, useUpdateQuestion } from '@/query/assessment.query';
 import { useUploadQuestionImage } from '@/query/asset.query';
@@ -179,7 +181,7 @@ export const QuestionEditor = ({
     extensions: questionDescriptionExtensions,
     content: draft.description,
     editorProps: {
-      attributes: { class: tiptapContentClass('p-3 min-h-[160px]') },
+      attributes: { class: questionDescriptionClass('p-3 min-h-[160px]') },
       handlePaste: (_view, event) => {
         const images = imageFiles(event.clipboardData?.files);
         if (images.length === 0) return false;

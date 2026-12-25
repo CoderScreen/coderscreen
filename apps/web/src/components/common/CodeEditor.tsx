@@ -1,3 +1,4 @@
+import { indentWithTab } from '@codemirror/commands';
 import { cpp } from '@codemirror/lang-cpp';
 import { go } from '@codemirror/lang-go';
 import { java } from '@codemirror/lang-java';
@@ -7,7 +8,7 @@ import { python } from '@codemirror/lang-python';
 import { rust } from '@codemirror/lang-rust';
 import type { Extension } from '@codemirror/state';
 import { EditorState } from '@codemirror/state';
-import { placeholder as placeholderExt } from '@codemirror/view';
+import { keymap, placeholder as placeholderExt } from '@codemirror/view';
 import { basicSetup, EditorView } from 'codemirror';
 import { useEffect, useRef } from 'react';
 import { cx } from '@/lib/utils';
@@ -73,6 +74,8 @@ export const CodeEditor = ({
 
     if (readOnly) {
       extensions.push(EditorState.readOnly.of(true), EditorView.editable.of(false));
+    } else {
+      extensions.push(keymap.of([indentWithTab]));
     }
 
     if (placeholder) {

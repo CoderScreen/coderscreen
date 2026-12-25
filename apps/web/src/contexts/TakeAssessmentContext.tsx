@@ -21,6 +21,8 @@ type AssessmentData = NonNullable<ReturnType<typeof useCandidateAssessment>['dat
 // fall back to the question's resolvedStarterCode at read time.
 type CodeBuffers = Record<string, Record<string, string>>;
 
+export type SaveStatus = 'saved' | 'saving' | 'error';
+
 interface TakeAssessmentContextType {
   organizationName: string | null;
   assessment: AssessmentData['assessment'] | undefined;
@@ -34,7 +36,8 @@ interface TakeAssessmentContextType {
   resetCodeToStarter: (questionId: string) => void;
   timeRemainingMs: number | null;
   isExpired: boolean;
-  isSaving: boolean;
+  /** 'saved' only when the server has the candidate's latest edits. */
+  saveStatus: SaveStatus;
   isLoading: boolean;
   isError: boolean;
   error: unknown;
@@ -53,6 +56,7 @@ interface TakeAssessmentProviderProps {
 }
 
 const AUTO_SAVE_DELAY = 3000;
+const MAX_SAVE_RETRY_DELAY = 60_000;
 
 // Written answers don't depend on the programming language.
 const WRITTEN_KEY = 'written';
@@ -68,12 +72,13 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
   children,
 }) => {
   const { data, isLoading, isError, error, refetch } = useCandidateAssessment(subId, token);
-  const { saveCode: saveCodeMutation, isSaving } = useSaveCode(subId, token);
+  const { saveCode: saveCodeMutation } = useSaveCode(subId, token);
   const { submitAssessment } = useSubmitAssessment(subId, token, { silent: true });
 
   const [codeBuffers, setCodeBuffers] = useState<CodeBuffers>({});
   const [timeRemainingMs, setTimeRemainingMs] = useState<number | null>(null);
   const [isExpired, setIsExpired] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [shouldFinalSave, setShouldFinalSave] = useState(false);
   const finalSaveTriggeredRef = useRef(false);
 
@@ -94,6 +99,8 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
   // Dirty set keyed as `${questionId}::${language}` — auto-save only flushes
   // entries that are still dirty.
   const dirtyRef = useRef<Set<string>>(new Set());
+  const inFlightSavesRef = useRef(0);
+  const failedSavesRef = useRef(0);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const codeBuffersRef = useRef(codeBuffers);
   codeBuffersRef.current = codeBuffers;
@@ -159,20 +166,52 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
   }, [data?.submission?.expiresAt, data?.submission?.status]);
 
   const flushDirty = useCallback(async () => {
-    const dirty = Array.from(dirtyRef.current);
-    if (dirty.length === 0) return;
+    // The server files code under the attempt's current language, so a draft in
+    // another language waits until the candidate switches back to it.
+    const getUnsaved = () =>
+      Array.from(dirtyRef.current).filter((key) => {
+        const lang = key.split('::')[1];
+        return lang === WRITTEN_KEY || lang === selectedLanguage;
+      });
+    const markSavedIfIdle = () => {
+      if (getUnsaved().length === 0 && inFlightSavesRef.current === 0) setSaveStatus('saved');
+    };
 
+    const dirty = getUnsaved();
+    if (dirty.length === 0) {
+      markSavedIfIdle();
+      return;
+    }
+
+    // Cleared before sending, so an edit made while the save is in flight marks
+    // the draft dirty again instead of being forgotten when the save returns.
+    for (const key of dirty) dirtyRef.current.delete(key);
+    inFlightSavesRef.current += 1;
+    setSaveStatus('saving');
+
+    let failed = false;
     const promises = dirty.map((key) => {
       const [questionId, lang] = key.split('::');
       const code = codeBuffersRef.current[questionId]?.[lang] ?? '';
       return saveCodeMutation({
         questionId: questionId as `aq_${string}`,
         code,
-      }).catch(() => {});
+      }).catch(() => {
+        failed = true;
+        dirtyRef.current.add(key);
+      });
     });
     await Promise.all(promises);
-    for (const k of dirty) dirtyRef.current.delete(k);
-  }, [saveCodeMutation]);
+    inFlightSavesRef.current -= 1;
+
+    if (failed) {
+      failedSavesRef.current += 1;
+      setSaveStatus('error');
+      return;
+    }
+    failedSavesRef.current = 0;
+    markSavedIfIdle();
+  }, [saveCodeMutation, selectedLanguage]);
 
   // Flush the debounced buffer while the deadline is still in the future. Past
   // it every candidate route 400s, so anything unsaved at that point is gone.
@@ -203,7 +242,17 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
     handleExpire();
   }, [isExpired, flushDirty, refetch, submitAssessment]);
 
+  // Retry a failed save, waiting longer each time. Past the deadline the server
+  // rejects every save, so there is nothing left to retry.
+  useEffect(() => {
+    if (saveStatus !== 'error' || isExpired) return;
+    const delay = Math.min(AUTO_SAVE_DELAY * 2 ** failedSavesRef.current, MAX_SAVE_RETRY_DELAY);
+    const timer = setTimeout(flushDirty, delay);
+    return () => clearTimeout(timer);
+  }, [saveStatus, isExpired, flushDirty]);
+
   const scheduleSave = useCallback(() => {
+    setSaveStatus('saving');
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = setTimeout(() => {
       flushDirty();
@@ -283,7 +332,7 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
       resetCodeToStarter,
       timeRemainingMs,
       isExpired,
-      isSaving,
+      saveStatus,
       isLoading,
       isError,
       error,
@@ -299,7 +348,7 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
       resetCodeToStarter,
       timeRemainingMs,
       isExpired,
-      isSaving,
+      saveStatus,
       isLoading,
       isError,
       error,

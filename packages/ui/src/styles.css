@@ -416,6 +416,21 @@
   }
 }
 
+/* Question descriptions are mostly prose, so they read as text, not code. */
+.tiptap.question-description {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+
+  :not(pre) > code {
+    background: var(--color-gray-100, #f3f4f6);
+    border-radius: 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    padding: 0.125rem 0.3rem;
+  }
+}
+
 /* MONACO */
 .monaco-hover {
   margin-top: 5px;

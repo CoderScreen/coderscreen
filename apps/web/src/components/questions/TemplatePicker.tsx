@@ -4,8 +4,10 @@ import { MutedText } from '@coderscreen/ui/typography';
 import { RiAddLine, RiCheckLine, RiEyeOffLine } from '@remixicon/react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useMemo, useState } from 'react';
-import { questionDescriptionExtensions } from '@/components/questions/descriptionExtensions';
-import { tiptapContentClass } from '@/components/room/tiptap/editorStyles';
+import {
+  questionDescriptionClass,
+  questionDescriptionExtensions,
+} from '@/components/questions/descriptionExtensions';
 import { cx } from '@/lib/utils';
 import { type QuestionTemplate, useQuestionTemplates } from '@/query/questionLibrary.query';
 
@@ -162,7 +164,7 @@ const TemplateDescription = ({ description }: { description: Record<string, unkn
     extensions: questionDescriptionExtensions,
     content: description,
     editable: false,
-    editorProps: { attributes: { class: tiptapContentClass('px-4 py-3') } },
+    editorProps: { attributes: { class: questionDescriptionClass('px-4 py-3') } },
   });
 
   useEffect(() => {

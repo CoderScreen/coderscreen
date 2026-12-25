@@ -1,7 +1,7 @@
 import type { Parameter, TypeString } from '@coderscreen/common/types';
 import { Textarea } from '@coderscreen/ui/textarea';
-import { RiCheckLine, RiUserLine } from '@remixicon/react';
-import { useCallback, useState } from 'react';
+import { RiUserLine } from '@remixicon/react';
+import { useCallback, useEffect, useState } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { useTakeAssessment } from '@/contexts/TakeAssessmentContext';
 import {
@@ -12,21 +12,7 @@ import {
 import { AssessmentHeader } from './AssessmentHeader';
 import { CodeEditorPanel } from './CodeEditorPanel';
 import { QuestionPanel } from './QuestionPanel';
-import { TestResultsPanel } from './TestResultsPanel';
-
-type TestCaseFailureReason = 'passed' | 'compile' | 'timeout' | 'crash' | 'wrong_output';
-
-interface TestResult {
-  testCaseId: string;
-  label?: string;
-  args?: unknown[];
-  expectedReturn?: unknown;
-  failureReason?: TestCaseFailureReason;
-  actualOutput: string;
-  stderr: string;
-  passed: boolean;
-  executionTimeMs: number;
-}
+import { type TestResult, TestResultsPanel } from './TestResultsPanel';
 
 interface AssessmentCodingViewProps {
   question: {
@@ -49,7 +35,7 @@ interface AssessmentCodingViewProps {
 }
 
 export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) => {
-  const { assessment, submission, getCode, setCode, subId, token, isSaving, organizationName } =
+  const { assessment, submission, getCode, setCode, subId, token, organizationName } =
     useTakeAssessment();
   const { runTests, isRunning } = useRunTests(subId, token);
   const { submitCode, isSubmitting } = useSubmitCode(subId, token);
@@ -87,14 +73,7 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
   const handleSubmitCode = useCallback(async () => {
     const code = getCode(question.id);
     let result: {
-      visibleResults?: Array<{
-        testCaseId: string;
-        actualOutput: string;
-        stderr: string;
-        passed: boolean;
-        failureReason?: TestCaseFailureReason;
-        executionTimeMs: number;
-      }>;
+      visibleResults?: Omit<TestResult, 'label' | 'args' | 'expectedReturn'>[];
     };
     try {
       result = (await submitCode({
@@ -120,6 +99,24 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
 
     setTestResults(results);
   }, [question, getCode, submitCode]);
+
+  const canRunTests =
+    question.kind !== 'written' && question.gradedBy !== 'hand' && !isRunning && !isSubmitting;
+
+  // Listens in the capture phase because the editor has its own Cmd/Ctrl+Enter
+  // (insert a blank line).
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (canRunTests && !event.repeat) handleRunTests();
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [canRunTests, handleRunTests]);
 
   const handleRestoreCode = useCallback(
     (code: string) => {
@@ -171,14 +168,14 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
                   value={getCode(question.id)}
                   onChange={(e) => setCode(question.id, e.target.value)}
                 />
-                <HandGradedNote isSaving={isSaving} reviewer={organizationName} />
+                <HandGradedNote reviewer={organizationName} />
               </div>
             ) : question.gradedBy === 'hand' ? (
               <div className='h-full flex flex-col bg-white rounded-lg overflow-hidden border border-gray-200'>
                 <div className='flex-1 min-h-0'>
                   <CodeEditorPanel question={question} />
                 </div>
-                <HandGradedNote isSaving={isSaving} reviewer={organizationName} />
+                <HandGradedNote reviewer={organizationName} />
               </div>
             ) : (
               <PanelGroup direction='vertical'>
@@ -216,20 +213,9 @@ export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) =>
   );
 };
 
-const HandGradedNote = ({ isSaving, reviewer }: { isSaving: boolean; reviewer: string | null }) => (
-  <div className='flex items-center justify-between gap-3 border-t border-gray-200 px-4 py-2.5 text-sm text-gray-500'>
-    <span className='flex items-center gap-1.5'>
-      <RiUserLine className='size-4' />
-      {reviewer ?? 'The hiring team'} reviews this answer. There are no tests to run.
-    </span>
-    <span className='flex items-center gap-1 shrink-0'>
-      {isSaving ? (
-        'Saving…'
-      ) : (
-        <>
-          <RiCheckLine className='size-4' /> Saved as you type
-        </>
-      )}
-    </span>
+const HandGradedNote = ({ reviewer }: { reviewer: string | null }) => (
+  <div className='flex items-center gap-1.5 border-t border-gray-200 px-4 py-2.5 text-sm text-gray-500'>
+    <RiUserLine className='size-4 shrink-0' />
+    {reviewer ?? 'The hiring team'} reviews this answer. There are no tests to run.
   </div>
 );

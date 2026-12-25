@@ -11,12 +11,12 @@ export function buildStarter(signature: Signature): string {
 `;
 }
 
-export function buildHarness(signature: Signature): string {
+export function buildHarness(signature: Signature, returnMarker: string): string {
   return `
 
 # --- harness (auto-appended) ---
 import json as __json, sys as __sys
 __args = __json.loads(__sys.stdin.read())
-print(__json.dumps(${signature.functionName}(*__args)))
+print('${returnMarker}' + __json.dumps(${signature.functionName}(*__args)) + '${returnMarker}')
 `;
 }

@@ -1,7 +1,9 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect } from 'react';
-import { questionDescriptionExtensions } from '@/components/questions/descriptionExtensions';
-import { tiptapContentClass } from '@/components/room/tiptap/editorStyles';
+import {
+  questionDescriptionClass,
+  questionDescriptionExtensions,
+} from '@/components/questions/descriptionExtensions';
 
 interface QuestionPanelProps {
   question: {
@@ -21,7 +23,7 @@ export const QuestionPanel = ({ question, questionIndex, signatureHint }: Questi
     editable: false,
     editorProps: {
       attributes: {
-        class: tiptapContentClass('p-4'),
+        class: questionDescriptionClass('p-4'),
       },
     },
   });
