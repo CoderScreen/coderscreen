@@ -1,6 +1,18 @@
 import type { Id } from '@coderscreen/common/id';
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  bigserial,
+  check,
+  index,
+  integer,
+  json,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { assessmentSubmissionTable } from './assessmentSubmission.db';
 import { roomTable } from './room.db';
 import { organization } from './user.db';
@@ -64,3 +76,39 @@ export const recordingTable = pgTable(
 );
 
 export type RecordingEntity = typeof recordingTable.$inferSelect;
+
+/** One change or event, as it was reported. `t` is on the reporter's clock. */
+export interface RecordingBatchRecord {
+  t: number;
+  stream: string;
+  data: unknown;
+}
+
+/**
+ * What's been recorded of an attempt so far, held until it ends and is built
+ * into segments. Each browser tab is a writer, and so is each event the server
+ * saw. The unique index makes retries harmless, and a gap in `seq` means a
+ * batch never arrived.
+ */
+export const recordingBatchTable = pgTable(
+  'recording_batches',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    recordingId: text('recording_id')
+      .notNull()
+      .references(() => recordingTable.id, { onDelete: 'cascade' })
+      .$type<Id<'recording'>>(),
+    writerId: text('writer_id').notNull(),
+    seq: integer('seq').notNull(),
+    // Not jsonb, which rejects some text people can type or paste (NUL
+    // characters, half an emoji).
+    records: json('records').$type<RecordingBatchRecord[]>().notNull(),
+    // Kept separately so a build can plan its reads without loading `records`.
+    firstMs: bigint('first_ms', { mode: 'number' }).notNull(),
+    chars: integer('chars').notNull(),
+    // The writer's clock and ours, for the same moment.
+    sentMs: bigint('sent_ms', { mode: 'number' }).notNull(),
+    receivedMs: bigint('received_ms', { mode: 'number' }).notNull(),
+  },
+  (t) => [uniqueIndex('uniq_recording_batches').on(t.recordingId, t.writerId, t.seq)]
+);

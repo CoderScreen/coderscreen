@@ -1,3 +1,4 @@
+import type { KnownEvent } from '@coderscreen/recording';
 import React, {
   createContext,
   ReactNode,
@@ -8,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useSessionRecorder } from '@/lib/useSessionRecorder';
 import {
   useCandidateAssessment,
   useSaveCode,
@@ -45,6 +47,8 @@ interface TakeAssessmentContextType {
   subId: string;
   token: string;
   saveCurrentCode: () => Promise<void>;
+  /** Adds something to the attempt's recording. */
+  recordEvent: (event: KnownEvent) => void;
 }
 
 const TakeAssessmentContext = createContext<TakeAssessmentContextType | undefined>(undefined);
@@ -104,6 +108,27 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const codeBuffersRef = useRef(codeBuffers);
   codeBuffersRef.current = codeBuffers;
+
+  const recorder = useSessionRecorder(subId, token, data?.submission?.status === 'in_progress');
+  const recordEvent = useCallback((event: KnownEvent) => recorder?.event(event), [recorder]);
+
+  // Recorded from the buffers rather than the editor, so typing, resets,
+  // restored answers and written answers are all covered the same way.
+  useEffect(() => {
+    if (!recorder) return;
+    for (const [questionId, buffers] of Object.entries(codeBuffers)) {
+      for (const [key, text] of Object.entries(buffers))
+        recorder.text(`${questionId}:${key}`, text);
+    }
+  }, [recorder, codeBuffers]);
+
+  const recordedLanguageRef = useRef(selectedLanguage);
+  useEffect(() => {
+    if (recordedLanguageRef.current && recordedLanguageRef.current !== selectedLanguage) {
+      recordEvent({ type: 'language', language: selectedLanguage });
+    }
+    recordedLanguageRef.current = selectedLanguage;
+  }, [selectedLanguage, recordEvent]);
 
   // Seed each question's buffer for the currently selected language using the
   // server-side state: persisted code if any, else the resolved starter.
@@ -303,14 +328,16 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
         [questionId]: { ...(prev[questionId] ?? {}), [selectedLanguage]: starter },
       }));
       dirtyRef.current.add(`${questionId}::${selectedLanguage}`);
+      recordEvent({ type: 'reset', key: `${questionId}:${selectedLanguage}` });
       scheduleSave();
     },
-    [data?.assessment?.questions, scheduleSave, selectedLanguage]
+    [data?.assessment?.questions, scheduleSave, selectedLanguage, recordEvent]
   );
 
   const saveCurrentCode = useCallback(async () => {
+    recorder?.flush();
     await flushDirty();
-  }, [flushDirty]);
+  }, [flushDirty, recorder]);
 
   // Save on beforeunload
   useEffect(() => {
@@ -340,6 +367,7 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
       subId,
       token,
       saveCurrentCode,
+      recordEvent,
     }),
     [
       data,
@@ -356,6 +384,7 @@ export const TakeAssessmentProvider: React.FC<TakeAssessmentProviderProps> = ({
       subId,
       token,
       saveCurrentCode,
+      recordEvent,
     ]
   );
 

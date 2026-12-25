@@ -16,7 +16,7 @@ import { getSandboxId } from '@/lib/sandbox';
 import { getWorkspaceTemplate } from '@/lib/templates/languageTemplate';
 import { RecordingObjects } from '@/recording/objects';
 import { LiveRecorder } from '@/recording/recorder';
-import { openRoomRecording, startFinalize } from '@/recording/store';
+import { openRecording, startFinalize } from '@/recording/store';
 import { FileSyncService } from '@/sandbox/FileSyncService';
 import { AIService, ChatMessage, User } from './internal/AI.service';
 import { coalesce, DocStore, rememberServerName, wipeStorage } from './internal/docStore';
@@ -274,7 +274,9 @@ export class RoomServer extends YServer<AppContext['Bindings']> {
       // An ended interview is only worth loading to finish its recording.
       if (room.status === 'completed' && !recorder.hasChanges) return;
       if (!resumed) {
-        const { id, created } = await openRoomRecording(this.getDb(), room);
+        const { id, created } = await openRecording(this.getDb(), room.organizationId, {
+          roomId: room.id,
+        });
         const objects = new RecordingObjects(this.env.RECORDINGS_BUCKET, room.organizationId, id);
         const existing = created ? [] : await objects.listStreams();
         recorder.begin({

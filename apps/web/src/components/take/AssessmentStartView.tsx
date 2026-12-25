@@ -10,6 +10,7 @@ import { RiCodeLine, RiListCheck2, RiPlayLine, RiTimeLine } from '@remixicon/rea
 import { useState } from 'react';
 import { LanguageIcon } from '@/components/common/LanguageIcon';
 import { useTakeAssessment } from '@/contexts/TakeAssessmentContext';
+import { siteConfig } from '@/lib/siteConfig';
 import { useStartAssessment } from '@/query/candidateAssessment.query';
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -189,6 +190,22 @@ export const AssessmentStartView = () => {
                   : 'There is no time limit, but make sure you have a stable internet connection.'}
               </p>
             </div>
+
+            <p className='text-sm text-gray-500'>
+              By starting, you agree to this session being recorded so{' '}
+              {organizationName ?? 'the hiring team'} can review how you worked. That covers what
+              you write, pastes, test runs and when you leave this tab, but not audio or video. See
+              our{' '}
+              <a
+                href={siteConfig.externalRoutes.privacyPolicy}
+                target='_blank'
+                rel='noreferrer'
+                className='underline hover:text-gray-900'
+              >
+                privacy policy
+              </a>
+              .
+            </p>
 
             <Button
               className='w-full'

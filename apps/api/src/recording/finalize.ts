@@ -1,12 +1,14 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 import type { Id } from '@coderscreen/common/id';
+import { assessmentSubmissionTable } from '@coderscreen/db/assessmentSubmission.db';
 import { recordingTable } from '@coderscreen/db/recording.db';
 import { analyzeRecording } from '@coderscreen/recording';
 import { eq } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { reportError } from '@/lib/report';
-import { roomAnalyzers } from './analyzers';
+import { assessmentAnalyzers, roomAnalyzers } from './analyzers';
+import { attemptEnd, buildFromBatches, LATE_BATCH_MS, loadAttempt } from './assessment';
 import { RecordingObjects } from './objects';
 import { completeFinalize } from './store';
 
@@ -15,6 +17,8 @@ export interface FinalizeParams {
   run: number;
   /** Fingerprint of each stream's live state when the last record was taken. */
   fingerprints?: Record<string, string>;
+  /** Give an attempt's last batches time to arrive before building it. */
+  waitForLateBatches?: boolean;
 }
 
 async function withDb<T>(env: Env, fn: (db: PostgresJsDatabase) => Promise<T>): Promise<T> {
@@ -32,15 +36,25 @@ async function withDb<T>(env: Env, fn: (db: PostgresJsDatabase) => Promise<T>): 
 const iso = (ms: number) => (ms > 0 ? new Date(ms).toISOString() : null);
 
 /**
- * Replays a recording from R2, checks it ends exactly where the live session
- * did, and saves its summary and timeline. A recording that doesn't check out
- * is kept but marked `incomplete`, with the reasons.
+ * Replays a recording from R2, checks it against what was saved without it,
+ * and stores its summary and timeline. A room's recording must end on exactly
+ * the live document; an attempt's must contain the code autosave kept for each
+ * question. One that doesn't check out is kept but marked `incomplete`, with
+ * the reasons.
  */
 export async function finalizeRecording(env: Env, params: FinalizeParams): Promise<void> {
   await withDb(env, async (db) => {
     const [recording] = await db
-      .select({ orgId: recordingTable.organizationId })
+      .select({
+        orgId: recordingTable.organizationId,
+        problems: recordingTable.problems,
+        submission: assessmentSubmissionTable,
+      })
       .from(recordingTable)
+      .leftJoin(
+        assessmentSubmissionTable,
+        eq(assessmentSubmissionTable.id, recordingTable.assessmentSubmissionId)
+      )
       .where(eq(recordingTable.id, params.recordingId as Id<'recording'>));
     // Deleted in the meantime.
     if (!recording) return;
@@ -50,13 +64,24 @@ export async function finalizeRecording(env: Env, params: FinalizeParams): Promi
       recording.orgId,
       params.recordingId
     );
+    const problems: Array<{ type: string }> = [];
+    let analyzers = roomAnalyzers();
+    if (recording.submission) {
+      const { actor, savedCode } = await loadAttempt(db, recording.submission);
+      const missing = await buildFromBatches(db, objects, recording.submission, actor);
+      // Built before, so an earlier run is the one that knows what's missing.
+      const known = (recording.problems ?? []) as Array<{ type: string }>;
+      problems.push(...(missing ?? known.filter((p) => p.type === 'missing_batches')));
+      analyzers = assessmentAnalyzers(savedCode, attemptEnd(recording.submission), problems);
+    }
+
     const streams = await objects.listStreams();
     const { index, summary, issues, fingerprints } = await analyzeRecording({
       streams,
       source: objects,
-      analyzers: roomAnalyzers(),
+      analyzers,
     });
-    const problems: Array<{ type: string }> = [...issues];
+    problems.push(...issues);
     for (const [stream, expected] of Object.entries(params.fingerprints ?? {})) {
       if (fingerprints[stream] !== expected) {
         problems.push({ type: 'final_state_mismatch', stream } as { type: string });
@@ -88,6 +113,9 @@ export async function finalizeRecording(env: Env, params: FinalizeParams): Promi
 export class RecordingFinalizeWorkflow extends WorkflowEntrypoint<Env, FinalizeParams> {
   async run(event: Readonly<WorkflowEvent<FinalizeParams>>, step: WorkflowStep) {
     const params = event.payload;
+    if (params.waitForLateBatches) {
+      await step.sleep('wait for late batches', LATE_BATCH_MS + 15_000);
+    }
     try {
       await step.do(
         'finalize',

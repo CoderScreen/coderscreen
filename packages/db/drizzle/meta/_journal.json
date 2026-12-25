@@ -43,6 +43,13 @@
       "when": 1798042879598,
       "tag": "0005_recordings",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798220684883,
+      "tag": "0006_recording_batches",
+      "breakpoints": true
     }
   ]
 }

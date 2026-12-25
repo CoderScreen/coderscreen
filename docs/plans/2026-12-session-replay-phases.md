@@ -113,26 +113,30 @@ Every room records to R2. Candidates agree to it when they join; nobody can watc
 
 ## Phase 1b: Assessment capture
 
-Every assessment attempt records.
-
-**Core:** the `editor-texts@1` kind (already in phase 0): whole-text `set` records and single-range `edit` records, state per question and language. The browser records at `setCode` with a prefix/suffix diff, so the code editor, the written-answer textarea and "reset to starter" are all handled the same way, with no CodeMirror in the core.
-
-**API:**
-
-- `POST /assessments/:subId/take/recording`, authenticated with the candidate's submission token like every other `/take` route. It stamps `trust: client`, checks each record decodes as the stream's kind, creates the attempt's recording on first use and appends to `recording_batches`.
-- No separate stream tokens yet. Signed stream tokens come with the first producer outside our own pages (a CLI, an agent hook).
-- Server events written by the API (`trust: server`): `run` from `/take/run`, `submit_question` from `/take/submit-code`, `submit` from `/take/submit`. Practice runs aren't stored anywhere else.
-- Every way an attempt ends goes through `enqueueFinalGrading`, so that's where `RecordingFinalize` starts. It builds segments from the batches (one writer per tab, each kept in `seq` order, then merged by time), verifies the last edited buffer of each question against its saved draft code, runs the events and editor analyzers, then deletes the batches.
+Attempts are recorded when the candidate agreed to it on the start screen.
 
 **Web:**
 
-- `useSessionRecorder` in `TakeAssessmentContext`. It records at `setCode` as a prefix/suffix diff against the previous text, so typing, the written-answer textarea and "reset to starter" all become `edit` records; loading a buffer becomes a `set`.
-- Pastes come from the DOM `paste` event (size only). Also `visibilitychange` (blur and focus), question switch, language switch, reset. A `writerId` per tab.
-- Batches go out every few seconds on their own request, and before submit. `beforeunload` uses `keepalive` with a 64 KB cap, and any overflow waits in `sessionStorage` for the next load.
+- `lib/sessionRecorder.ts` (`SessionRecorder`): keeps the last text of every answer and records the difference (`edit`), or the whole text the first time (`set`). It's fed from the answer buffers in `TakeAssessmentContext`, so typing, resets, restored and written answers are covered the same way. A batch goes out every 5 s and is retried until it arrives; order doesn't matter. Huge pastes are split so they always fit. If the server ever rejects a batch, the next change sends the full text again instead of stopping.
+- `lib/useSessionRecorder.ts`: tab switches (`visibilitychange`), pastes (length only) and page loads. Batches are sent with `keepalive`, and anything unsent goes out again when the page is hidden or closed, or the attempt is submitted.
+- Question and language switches and resets are recorded where they happen.
 
-**Candidate notice** (ships in this PR): a line in "How it works" on `AssessmentStartView`: "Your session is recorded, including your edits and when you leave this tab, so {organization name, or 'the hiring team'} can review how you worked."
+**API (`apps/api/src/recording/assessment.ts`):**
 
-**Canary:** `canary/assessment.ts` checks the recording reaches `ready` and replays to the saved code.
+- `POST /assessments/:subId/take/recording`: same token as the other `/take` routes, up to 2 MB and 120 requests a minute per attempt. Every record is validated, and the page can't report test runs or submits. Batches are accepted until 1 minute after the attempt ends.
+- Batches wait in `recording_batches` (migration `0006`), at most 6,000 and 20 million characters per attempt.
+- `batches.ts` reads them back in the order things happened, a page at a time, so a long attempt never has to fit in memory. Each tab's clock gets one correction: the smallest gap seen between its sending and our receiving.
+- Three streams: `editor` and `events` from the page (`trust: client`), and `server` for test runs and submits (`trust: server`). A run is noted when it starts and gets its result later, so one that outlasts the attempt is still there.
+- When the attempt is submitted or runs out of time, `RecordingFinalizeWorkflow` waits 75 s for late batches, builds every segment from the batches, checks it, and deletes the batches along with saving the result. The daily sweep starts it for attempts that were missed, and for ones without a time limit after a week without changes. A finished recording doesn't take new data.
+- Each tab is its own writer. When two tabs take turns on one question, each turn starts from the full text that tab was showing.
+
+**Check:** the code autosave kept for each question must appear in the recording at some point. Not necessarily at the end, because edits in the last seconds can be recorded after the final save. Missing batches are reported too.
+
+**Summary:** pastes (count, total and largest), how often and how long none of the assessment's tabs was showing (including leaving for good), test runs, submits, and active time per question.
+
+**Consent:** the start screen says that starting means agreeing, and the page sends `agreedToRecording` with the start request. That creates the recording, and without one nothing is stored, so attempts already under way when this ships aren't recorded. The privacy policy covers assessments.
+
+**Canary:** `canary/assessment.ts` records its attempt and checks that the recording becomes `ready`.
 
 **Exit criteria (one week in production):**
 

@@ -267,6 +267,22 @@ export const GradeSubmissionSchema = z.object({
 export const StartAssessmentSchema = z.object({
   // Optional only when every question is a written answer.
   selectedLanguage: AssessmentLanguageSchema.optional(),
+  // Sent by a start page that says so. Without it the attempt isn't recorded.
+  agreedToRecording: z.boolean().optional(),
+});
+
+/** What one browser tab recorded since its last batch (src/recording/assessment.ts). */
+export const RecordBatchSchema = z.object({
+  writerId: z.string().uuid(),
+  seq: z.number().int().min(0).max(1_000_000),
+  /** The browser's clock when sending, to correct the times below. */
+  sentAt: z.number().int(),
+  records: z
+    .array(
+      z.object({ t: z.number().int(), stream: z.enum(['editor', 'events']), data: z.unknown() })
+    )
+    .min(1)
+    .max(2000),
 });
 
 export const SaveCodeSchema = z.object({
@@ -304,6 +320,7 @@ export const AddTemplateQuestionSchema = z.object({
 // === Types ===
 
 export type StartAssessmentSchema = z.infer<typeof StartAssessmentSchema>;
+export type RecordBatchSchema = z.infer<typeof RecordBatchSchema>;
 export type SaveCodeSchema = z.infer<typeof SaveCodeSchema>;
 export type RunTestsSchema = z.infer<typeof RunTestsSchema>;
 export type TypeStringSchema = z.infer<typeof TypeStringSchema>;

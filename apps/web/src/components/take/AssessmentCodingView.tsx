@@ -35,12 +35,16 @@ interface AssessmentCodingViewProps {
 }
 
 export const AssessmentCodingView = ({ question }: AssessmentCodingViewProps) => {
-  const { assessment, submission, getCode, setCode, subId, token, organizationName } =
+  const { assessment, submission, getCode, setCode, subId, token, organizationName, recordEvent } =
     useTakeAssessment();
   const { runTests, isRunning } = useRunTests(subId, token);
   const { submitCode, isSubmitting } = useSubmitCode(subId, token);
   const { history } = useSubmissionHistory(subId, token, question.id);
   const [testResults, setTestResults] = useState<TestResult[] | null>(null);
+
+  useEffect(() => {
+    recordEvent({ type: 'question', questionId: question.id, title: question.title });
+  }, [recordEvent, question.id, question.title]);
 
   const questions = assessment?.questions ?? [];
   const questionIndex = questions.findIndex((q) => q.id === question.id);

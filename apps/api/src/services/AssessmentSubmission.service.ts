@@ -11,6 +11,7 @@ import { questionLibraryTestCaseTable } from '@coderscreen/db/questionLibraryTes
 import { questionSubmissionTable } from '@coderscreen/db/questionSubmission.db';
 import { TestCaseResultEntity, testCaseResultTable } from '@coderscreen/db/testCaseResult.db';
 import { member, organization, user } from '@coderscreen/db/user.db';
+import type { KnownEvent } from '@coderscreen/recording';
 import {
   and,
   asc,
@@ -31,8 +32,10 @@ import { HTTPException } from 'hono/http-exception';
 import { isCanaryOrg } from '@/canary/fixtures';
 import { useDb } from '@/db/client';
 import { AppContext } from '@/index';
-import { reportError } from '@/lib/report';
+import { reportError, reportOnFailure } from '@/lib/report';
 import { getSession } from '@/lib/session';
+import { recordServerEvent, updateServerEvent } from '@/recording/assessment';
+import { finishAssessmentRecording, openRecording } from '@/recording/store';
 import { resolveStarterCode } from '@/sandbox/harnesses';
 import {
   BulkInviteSchema,
@@ -1292,6 +1295,14 @@ export class AssessmentSubmissionService {
       ? new Date(now.getTime() + assessment.timeLimitSeconds * 1000).toISOString()
       : null;
 
+    if (params.agreedToRecording) {
+      await openRecording(this.db, submission.organizationId, {
+        assessmentSubmissionId: submissionId,
+      }).catch((err) =>
+        reportError(err, { tags: { feature: 'recording', step: 'start-assessment' } })
+      );
+    }
+
     return this.db
       .update(assessmentSubmissionTable)
       .set({
@@ -1402,6 +1413,10 @@ export class AssessmentSubmissionService {
 
     await this.assertHasTests(await this.resolveLibraryQuestion(params.questionId));
 
+    const addResult = this.recordEvent(submissionId, {
+      type: 'submit_question',
+      questionId: params.questionId,
+    });
     const {
       questionSubmission: newQuestionSubmission,
       results,
@@ -1409,6 +1424,13 @@ export class AssessmentSubmissionService {
       passedCount,
       maxScore,
     } = await this.gradeAndRecord(submission, params.questionId, params.code, { isFinal: false });
+
+    addResult({
+      type: 'submit_question',
+      questionId: params.questionId,
+      passed: passedCount,
+      total: maxScore,
+    });
 
     // Return results - only show visible test results to candidate
     const visibleResults = results.filter((r) => {
@@ -1590,6 +1612,34 @@ export class AssessmentSubmissionService {
       .where(eq(assessmentSubmissionTable.id, submissionId))
       .returning()
       .then((r) => r[0]);
+  }
+
+  /**
+   * Add something the server saw to the attempt's recording, without holding
+   * up the candidate. Call the returned function to add how it turned out.
+   */
+  private recordEvent(submissionId: Id<'assessmentSubmission'>, event: KnownEvent) {
+    const inBackground = (work: Promise<unknown>) =>
+      this.ctx.executionCtx.waitUntil(
+        reportOnFailure(work, { tags: { feature: 'recording', step: 'server-event' } })
+      );
+    const recorded = recordServerEvent(this.db, submissionId, event);
+    inBackground(recorded);
+    return (result: KnownEvent) =>
+      inBackground(
+        recorded.then((id) => (id === null ? undefined : updateServerEvent(this.db, id, result)))
+      );
+  }
+
+  /** The daily sweep finishes any recording this misses. */
+  private finishRecording(submissionId: Id<'assessmentSubmission'>, lastEvent?: KnownEvent) {
+    const finish = async () => {
+      if (lastEvent) await recordServerEvent(this.db, submissionId, lastEvent);
+      await finishAssessmentRecording(this.ctx.env, this.db, submissionId);
+    };
+    this.ctx.executionCtx.waitUntil(
+      reportOnFailure(finish(), { tags: { feature: 'recording', step: 'finish-assessment' } })
+    );
   }
 
   private async enqueueFinalGrading(submissionId: Id<'assessmentSubmission'>) {
@@ -1804,7 +1854,10 @@ export class AssessmentSubmissionService {
         .returning({ id: assessmentSubmissionTable.id })
         .then((r) => r.length > 0);
 
-      if (won) await this.enqueueFinalGrading(submissionId);
+      if (won) {
+        await this.enqueueFinalGrading(submissionId);
+        this.finishRecording(submissionId);
+      }
       return true;
     }
 
@@ -1853,6 +1906,10 @@ export class AssessmentSubmissionService {
       return { results: [] };
     }
 
+    const addResult = this.recordEvent(submissionId, {
+      type: 'run',
+      questionId: params.questionId,
+    });
     const codeRunService = new AssessmentCodeRunService(this.ctx);
     const results = await codeRunService.runTestCases({
       submissionId,
@@ -1864,6 +1921,13 @@ export class AssessmentSubmissionService {
         returnType: libraryQuestion.returnType,
       },
       testCases,
+    });
+
+    addResult({
+      type: 'run',
+      questionId: params.questionId,
+      passed: results.filter((r) => r.passed).length,
+      total: results.length,
     });
 
     return { results };
@@ -1903,6 +1967,7 @@ export class AssessmentSubmissionService {
       this.dispatchSubmissionNotifications(updated.id, 'submitted', { candidate: true })
     );
     await this.enqueueFinalGrading(updated.id);
+    this.finishRecording(updated.id, { type: 'submit' });
 
     return {
       ...updated,

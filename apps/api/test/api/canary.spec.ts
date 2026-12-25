@@ -1,4 +1,9 @@
-import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
+import {
+  createExecutionContext,
+  env,
+  introspectWorkflow,
+  waitOnExecutionContext,
+} from 'cloudflare:test';
 import { assessmentSubmissionTable } from '@coderscreen/db/assessmentSubmission.db';
 import { roomTable } from '@coderscreen/db/room.db';
 import { eq } from 'drizzle-orm';
@@ -11,7 +16,12 @@ import { runCanaryChecks } from '@/jobs';
 import { CodeRunService } from '@/services/CodeRun.service';
 import { captureEmails, db, stubCodeRunner } from './helpers';
 
+// They poll for grading and for the recordings, like in production.
+vi.setConfig({ testTimeout: 30_000 });
+
 const run = async () => {
+  await using finalizes = await introspectWorkflow(env.RECORDING_FINALIZE);
+  await finalizes.modifyAll((m) => m.disableSleeps());
   const ctx = createExecutionContext();
   const failed = await runCanaryChecks(env, ctx);
   await waitOnExecutionContext(ctx);

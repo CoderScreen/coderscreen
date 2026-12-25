@@ -13,8 +13,9 @@ import { getSandboxId } from '@/lib/sandbox';
 import { RecordingObjects } from '@/recording/objects';
 import { LANGUAGE_CONFIG } from '@/sandbox/languageCommands';
 import { CodeRunService } from '@/services/CodeRun.service';
-import { CanaryFailure, expect, sleep, step } from './check';
+import { CanaryFailure, expect, step } from './check';
 import { CANARY } from './fixtures';
+import { expectRecorded } from './recording';
 
 // Finishing a recording takes a few seconds, plus its retries.
 const RECORDING_TIMEOUT_MS = 2 * 60 * 1000;
@@ -116,21 +117,7 @@ export async function checkInterviewRoom(ctx: Context<AppContext>) {
       }
     });
 
-    // `ready` means the recording was replayed from R2 and ended on exactly
-    // the document the room had.
-    await step('recorded', async () => {
-      const deadline = Date.now() + RECORDING_TIMEOUT_MS;
-      let recording = await findRecording();
-      while (recording?.status === 'recording' || recording?.status === 'finalizing') {
-        if (Date.now() > deadline) break;
-        await sleep(1000);
-        recording = await findRecording();
-      }
-      expect(recording?.status === 'ready', 'recorded', 'the recording is not ready', {
-        status: recording?.status ?? 'missing',
-        problems: recording?.problems,
-      });
-    });
+    await step('recorded', () => expectRecorded(findRecording, RECORDING_TIMEOUT_MS));
   } finally {
     const recording = await findRecording().catch(() => undefined);
     // Leave nothing behind: the room row (and its saved content), the room's
