@@ -55,10 +55,11 @@ export default function PrivacyPage() {
               used. We store and process it for them. Questions about a hiring decision should go to
               that company.
             </p>
-            <h3>Live interviews are recorded</h3>
+            <h3>Interviews and assessments are recorded</h3>
             <p>
-              When you join a live interview you agree to the session being recorded. The recording
-              is a history of what happened in the room, with times and who did it:
+              When you join a live interview or start an assessment, you agree to the session being
+              recorded. The recording is a history of what happened on the page, with times and who
+              did it. In a live interview it covers:
             </p>
             <ul>
               <li>every change to the code and files, including text that was later deleted</li>
@@ -67,10 +68,18 @@ export default function PrivacyPage() {
               <li>messages to the AI assistant and its replies</li>
               <li>when each person joined and left</li>
             </ul>
+            <p>In an assessment it covers:</p>
+            <ul>
+              <li>every change to your answers, including text that was later deleted</li>
+              <li>when you paste something, and how long it was</li>
+              <li>when you leave the assessment&apos;s browser tab and come back</li>
+              <li>switching question or language, running tests and submitting</li>
+            </ul>
             <p>
-              It does not include audio, video or anything outside the interview page. It is there
-              so the hiring team can review the interview later. If you would rather not be
-              recorded, don&apos;t join, and ask the company for another way to interview.
+              Recordings do not include audio, video or anything outside the page: we can tell that
+              you left the tab, not where you went. They are there so the hiring team can review
+              your work later. If you would rather not be recorded, don&apos;t join or start, and
+              ask the company for another way to interview.
             </p>
             <h3>What else we store about candidates</h3>
             <ul>
@@ -132,8 +141,8 @@ export default function PrivacyPage() {
             <h2>How long we keep it</h2>
             <p>
               Interviews and assessments are kept until the hiring team deletes them or closes their
-              account. Deleting an interview deletes its recording too. Recordings are deleted after
-              three years at the latest.
+              account. Their recordings are deleted with them, within about a day, and after three
+              years at the latest.
             </p>
 
             <h2>Your choices</h2>

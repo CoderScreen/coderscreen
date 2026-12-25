@@ -199,7 +199,7 @@ Each recording has exactly one owner, stored on the row as a real foreign key: `
 | `summary` | jsonb keyed by analyzer id and version |
 | `expires_at` | From the org's retention setting |
 
-Added in phase 1b: `recording_batches (recording_id, stream, writer_id, seq, received_at, trust, records bytea)`, primary key on `(recording_id, stream, writer_id, seq)` so retries are idempotent: the Postgres `PendingStore`.
+Added in phase 1b: `recording_batches (id, recording_id, writer_id, seq, records json, first_ms, chars, sent_ms, received_ms)`, unique on `(recording_id, writer_id, seq)` so retries are harmless. `json` rather than `jsonb`, which rejects some text people can paste.
 
 ### R2
 

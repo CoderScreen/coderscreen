@@ -42,7 +42,8 @@ export const useStartAssessment = (subId: string, token: string) => {
       const response = await apiClient.assessments[':subId'].take.start.$post({
         param: { subId },
         query: { token },
-        json: { selectedLanguage } as any,
+        // The start page says that starting means agreeing to this.
+        json: { selectedLanguage, agreedToRecording: true } as any,
       });
       if (!response.ok) {
         const error = await response.json();

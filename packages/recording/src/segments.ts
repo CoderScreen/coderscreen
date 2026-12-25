@@ -63,56 +63,78 @@ export async function buildSegment(params: {
   };
 }
 
-/**
- * Split a whole stream into segments at most `maxMs` long and roughly
- * `maxBytes` of payload each. Used when all records are known up front (for
- * example a finished assessment's batches).
- */
-export async function buildSegments(params: {
+interface StreamParams {
   kind: StreamKind;
   stream: string;
   trust: Trust;
   snapshot: Uint8Array;
-  records: RecordEntry[];
   firstSeq?: number;
   /** When adding to a stream that already has segments, the last one's `endMs`. */
   notBeforeMs?: number;
   maxMs?: number;
   maxBytes?: number;
-}): Promise<BuiltSegment[]> {
-  const maxMs = params.maxMs ?? SEGMENT_MAX_MS;
-  const maxBytes = params.maxBytes ?? SEGMENT_MAX_BYTES;
-  const segments: BuiltSegment[] = [];
-  let snapshot = params.snapshot;
-  let seq = params.firstSeq ?? 0;
-  let chunk: RecordEntry[] = [];
-  let chunkBytes = 0;
+}
 
-  const flush = async () => {
-    if (chunk.length === 0) return;
-    const built = await buildSegment({
-      kind: params.kind,
-      stream: params.stream,
-      seq,
-      trust: params.trust,
-      snapshot,
-      records: chunk,
-    });
-    segments.push(built);
-    snapshot = built.nextSnapshot;
-    seq++;
-    chunk = [];
-    chunkBytes = 0;
-  };
+/**
+ * Splits a stream into segments at most `maxMs` long and roughly `maxBytes` of
+ * payload each, holding only the current one in memory.
+ */
+export class SegmentBuilder {
+  private snapshot: Uint8Array;
+  private seq: number;
+  private endMs: number;
+  private chunk: RecordEntry[] = [];
+  private chunkBytes = 0;
 
-  // Clamped before splitting, so segment boundaries follow the times that get stored.
-  for (const record of clampTimes(params.records, params.notBeforeMs)) {
-    if (chunk.length > 0 && (record.t - chunk[0].t >= maxMs || chunkBytes >= maxBytes)) {
-      await flush();
-    }
-    chunk.push(record);
-    chunkBytes += record.payload.byteLength;
+  constructor(private readonly params: StreamParams) {
+    this.snapshot = params.snapshot;
+    this.seq = params.firstSeq ?? 0;
+    this.endMs = params.notBeforeMs ?? 0;
   }
-  await flush();
-  return segments;
+
+  /** Add the next record. Returns the previous segment if this record starts a new one. */
+  async add(entry: RecordEntry): Promise<BuiltSegment | null> {
+    const { maxMs = SEGMENT_MAX_MS, maxBytes = SEGMENT_MAX_BYTES } = this.params;
+    // Clamped before splitting, so boundaries follow the times that get stored.
+    const [record] = clampTimes([entry], this.endMs);
+    const isFull =
+      this.chunk.length > 0 && (record.t - this.chunk[0].t >= maxMs || this.chunkBytes >= maxBytes);
+    const segment = isFull ? await this.end() : null;
+    this.chunk.push(record);
+    this.chunkBytes += record.payload.byteLength;
+    this.endMs = record.t;
+    return segment;
+  }
+
+  /** The last segment, if there's anything left to put in it. */
+  async end(): Promise<BuiltSegment | null> {
+    if (this.chunk.length === 0) return null;
+    const { kind, stream, trust } = this.params;
+    const segment = await buildSegment({
+      kind,
+      stream,
+      trust,
+      seq: this.seq++,
+      snapshot: this.snapshot,
+      records: this.chunk,
+    });
+    this.snapshot = segment.nextSnapshot;
+    this.chunk = [];
+    this.chunkBytes = 0;
+    return segment;
+  }
+}
+
+/** All of a stream's segments at once, when its records are already in memory. */
+export async function buildSegments(
+  params: StreamParams & { records: RecordEntry[] }
+): Promise<BuiltSegment[]> {
+  const builder = new SegmentBuilder(params);
+  const segments: BuiltSegment[] = [];
+  for (const record of params.records) {
+    const segment = await builder.add(record);
+    if (segment) segments.push(segment);
+  }
+  const last = await builder.end();
+  return last ? [...segments, last] : segments;
 }

@@ -25,6 +25,9 @@ process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = testDatab
 export default defineWorkersConfig({
   resolve: { alias: { '@': here('./src') } },
   test: {
+    // CI keeps only the first part of the output, and the Worker's own logs
+    // pushed the failures out of it.
+    silent: Boolean(process.env.CI),
     include: ['test/api/**/*.spec.ts'],
     setupFiles: ['test/api/setup.ts'],
     // The Worker logs every SQL statement outside production; keep failures readable.

@@ -4,7 +4,7 @@ import { RECORDINGS_ROOT } from '@coderscreen/recording';
 import { inArray } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { RecordingObjects } from './objects';
-import { findStuckFinalizes, startFinalize } from './store';
+import { deleteOldBatches, findStuckRecordings, startFinalize } from './store';
 
 async function* folders(bucket: R2Bucket, prefix: string): AsyncGenerator<string[]> {
   let cursor: string | undefined;
@@ -18,7 +18,7 @@ async function* folders(bucket: R2Bucket, prefix: string): AsyncGenerator<string
 /**
  * Daily cleanup. Postgres drops a recording's row with its room or org, but R2
  * doesn't know about that: delete the files of any recording without a row.
- * Also restarts finalizes that never finished.
+ * Also finishes recordings that got stuck.
  */
 export async function sweepRecordings(env: Env, db: PostgresJsDatabase) {
   let deleted = 0;
@@ -40,7 +40,8 @@ export async function sweepRecordings(env: Env, db: PostgresJsDatabase) {
     }
   }
 
-  const stuck = await findStuckFinalizes(db);
+  const stuck = await findStuckRecordings(db);
   for (const { id } of stuck) await startFinalize(env, db, { recordingId: id });
+  await deleteOldBatches(db);
   return { deleted, restarted: stuck.length };
 }

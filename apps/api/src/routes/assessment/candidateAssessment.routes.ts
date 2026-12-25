@@ -1,12 +1,16 @@
 import { Id, idString } from '@coderscreen/common/id';
 import * as Sentry from '@sentry/cloudflare';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { describeRoute } from 'hono-openapi';
 import { validator as zValidator } from 'hono-openapi/zod';
 import { z } from 'zod';
+import { useDb } from '@/db/client';
+import { InvalidBatchError, saveBatch } from '@/recording/assessment';
 import {
   ChangeLanguageSchema,
+  RecordBatchSchema,
   RunTestsSchema,
   SaveCodeSchema,
   StartAssessmentSchema,
@@ -113,6 +117,43 @@ export const candidateAssessmentRouter = new Hono<AppContext>()
 
       const result = await service.saveCode(subId, body);
       return ctx.json(result);
+    }
+  )
+  // POST /:subId/take/recording - What the candidate's tab recorded since last time
+  .post(
+    '/:subId/take/recording',
+    describeRoute({
+      description: "Store part of the attempt's recording",
+      responses: {
+        200: { description: 'Stored' },
+        400: { description: 'Invalid recording data' },
+        401: { description: 'Invalid or expired token' },
+        409: { description: 'The attempt is over or is not being recorded' },
+        429: { description: 'Too many requests' },
+      },
+    }),
+    bodyLimit({ maxSize: 2 * 1024 * 1024 }),
+    zValidator('param', z.object({ subId: idString('assessmentSubmission') })),
+    zValidator('query', z.object({ token: z.string().min(1) })),
+    zValidator('json', RecordBatchSchema),
+    async (ctx) => {
+      const { subId } = ctx.req.valid('param');
+      const { token } = ctx.req.valid('query');
+      const submission = await validateToken(new AssessmentSubmissionService(ctx), token, subId);
+
+      const { success } = await ctx.env.API_RATE_LIMITER.limit({ key: `recording:${subId}` });
+      if (!success) throw new HTTPException(429, { message: 'Too many requests' });
+
+      try {
+        const stored = await saveBatch(useDb(ctx), submission, ctx.req.valid('json'));
+        if (!stored)
+          throw new HTTPException(409, { message: 'This attempt is not being recorded' });
+      } catch (err) {
+        if (err instanceof InvalidBatchError)
+          throw new HTTPException(400, { message: err.message });
+        throw err;
+      }
+      return ctx.json({ ok: true });
     }
   )
   // POST /:subId/take/run - Run code against visible test cases
