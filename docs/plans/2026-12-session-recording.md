@@ -105,7 +105,7 @@ interface StreamKind<State, Rec> {
 | --- | --- | --- | --- | --- |
 | `events@1` | none | JSON markers (`join`, `run`, `paste`, `blur`, `note`, ...) | Every product | v1 |
 | `yjs-doc@1` | `Y.Doc` | Yjs updates (V2) | Interviews | v1 |
-| `editor-texts@1` | Text per question and language | CodeMirror `ChangeSet` JSON, or full text for the written-answer textarea | Assessments | v1 |
+| `editor-texts@1` | Text per buffer (question and language) | Whole-text `set`, or one `edit` range (prefix/suffix diff) | Assessments | v1 |
 | `git-commits@1` | Commit graph (sha, parents, tree id) | `{sha, parents, message, authoredAt, pushedAt}` | Take-homes | With take-homes |
 | `terminal@1` | none, or the last screen | Terminal bytes, input or output | Rooms, take-homes | When asked for |
 | `agent@1` | Conversation so far | `message`, `tool_call`, `tool_result` | Our AI, hosted or local agents | If we go there |
@@ -118,7 +118,7 @@ Record type numbers are scoped to a kind, so adding a kind never touches the oth
 A producer is whatever turns activity in a product into records of a kind: a Yjs `update` listener, a CodeMirror update listener, a websocket tee, a git push handler. Producers live in the apps, not in the core. All of them end at the same `ingest(recordingId, stream, writerId, seq, batch)` call:
 
 - **Server-side producers** (the room DO, the terminal proxy, the run service) call it directly with `trust: server`.
-- **Remote producers** (the assessment page, a future CLI or agent hook) post to one endpoint, `POST /recordings/:id/streams/:stream/batches`, with a **stream token**: a short-lived signed token naming the recording, the stream, the kind and the trust level. The product issues it (for example when an assessment starts). The endpoint checks the token, checks the batch decodes as that kind, and stamps the trust level from the token.
+- **Remote producers** send batches over HTTP. The assessment page uses its own `/take/recording` route, authenticated with the candidate's submission token like the rest of `/take`, which stamps `trust: client` and checks the batch decodes as the stream's kind. The first producer outside our own pages (a CLI, an agent hook) brings a generic `POST /recordings/:id/streams/:stream/batches` with a **stream token**: a short-lived signed token naming the recording, the stream, the kind and the trust level.
 
 New producers need a token and a kind. They never need a new endpoint or table.
 
@@ -149,13 +149,11 @@ interface Analyzer { id: string; version: number; streams: string[];   // kind i
 
 ### Linking recordings to products
 
-`recordings` has no columns for rooms or submissions. A separate table links them:
+Each recording has exactly one owner, stored on the row as a real foreign key: `room_id` or `assessment_submission_id` (unique, `on delete cascade`, with a check that exactly one is set). A new product adds a nullable column and a migration. What stays generic is the stream kinds and the format, not the owner.
 
-`recording_links (recording_id, subject_kind, subject_id, organization_id, role)`, for example `('room', room_id, 'primary')` or `('candidate', candidate_id, 'context')`.
-
-- One recording can belong to several things (the room, the candidate, a future hiring pipeline), and one candidate can gather recordings from an assessment, a take-home and the follow-up interview into a single timeline.
-- **Access** goes through a resolver per `subject_kind` (`canView(user, subjectId)`), registered by each product. A recording is visible if any primary link allows it.
-- **Deletion**: products call `recordings.deleteForSubject(kind, id)` from their existing delete paths (`Room.service` already purges DOs there). This gives up the FK cascade, so a daily sweep finds links whose subject no longer exists (each product registers an `exists(ids)` check) and deletes those recordings too. The `organization_id` FK still cascades on org deletion, and the R2 prefix starts with the org id. R2 has no delete-by-prefix, so the R2 side of any deletion is a `RecordingDelete` Workflow that lists and deletes in batches of 1,000 keys (deletes are free), one step per batch, so a large org deletion survives restarts.
+- **Access** follows the owner. v1: members of the owning org.
+- **Candidate timeline**: join through the owner (`assessment_submissions.candidate_id`). Rooms don't know their candidate today, so that needs a column on `rooms` first.
+- **Deletion**: Postgres removes the row with its room, attempt or org. R2 doesn't cascade, so delete paths start a `RecordingDelete` Workflow for the recording's prefix, and a daily sweep deletes R2 folders that have no `recordings` row. R2 has no delete-by-prefix, so the Workflow lists and deletes in batches of 1,000 keys, one step per batch.
 
 ### Contracts that keep this composable
 
@@ -175,11 +173,11 @@ interface Analyzer { id: string; version: number; streams: string[];   // kind i
 
 | If we... | New pieces | Core change |
 | --- | --- | --- |
-| Add take-homes (repo in, repo out) | `git-commits` kind, push-handler producer, `TakeHomeLayout`, a link kind | None |
+| Add take-homes (repo in, repo out) | `git-commits` kind, push-handler producer, `TakeHomeLayout`, an owner column on `recordings` | None |
 | Record the room terminal | `terminal` kind, websocket tee producer, `TerminalView` | None |
 | Host an agent in the sandbox | `agent` kind, hook producer, `AgentConversationView`, analyzer | None |
 | Ship a local capture CLI | `file-tree` kind, CLI reusing `packages/recording`, stream tokens | None |
-| Show one timeline per candidate | `CandidateLayout` over linked recordings | None |
+| Show one timeline per candidate | `CandidateLayout`, joining recordings through their owners | None |
 | Add AI summaries of sessions | An analyzer | None |
 | Move off R2 or Postgres for batches | Another port implementation | None |
 | Stop recording entirely | Remove producers. Stored recordings stay readable | None |
@@ -194,14 +192,14 @@ interface Analyzer { id: string; version: number; streams: string[];   // kind i
 | --- | --- |
 | `id` | `rec_...` |
 | `organization_id` | FK, cascades on org deletion |
-| `label` | Free text for humans and logs (`interview`, `assessment`). Nothing branches on it |
+| `room_id`, `assessment_submission_id` | The owner. Exactly one is set, unique, cascades on delete |
 | `status` | `recording`, `finalizing`, `ready`, `incomplete`, `failed` |
 | `streams` | jsonb: `[{name, kind, trust, actors, segmentCount, bytes, firstMs, lastMs, finalHash}]` |
 | `started_at`, `ended_at`, `active_ms` | `active_ms` excludes idle gaps |
 | `summary` | jsonb keyed by analyzer id and version |
 | `expires_at` | From the org's retention setting |
 
-`recording_links` as described above. `recording_batches (recording_id, stream, writer_id, seq, received_at, trust, records bytea)`, primary key on `(recording_id, stream, writer_id, seq)` so retries are idempotent: the Postgres `PendingStore`.
+Added in phase 1b: `recording_batches (recording_id, stream, writer_id, seq, received_at, trust, records bytea)`, primary key on `(recording_id, stream, writer_id, seq)` so retries are idempotent: the Postgres `PendingStore`.
 
 ### R2
 
@@ -236,13 +234,13 @@ New activity on a finished recording (a reopened room) appends segments and goes
 Producer in `RoomServer`, writing a `yjs-doc@1` stream `doc` and an `events@1` stream `events`, with the DO SQLite `PendingStore`.
 
 1. **Listen.** In `onLoad`: `this.document.on('update', (update, origin) => writer.add('doc', update, actorFor(origin)))`. `actorFor` maps a `Connection` to the user in awareness (the state `handleUserJoin` reads). Server-made changes get the `system` actor.
-2. **Skip AI streaming.** Give `updateStreamingMessage` its own transaction origin (`'ai-stream'`) and drop those updates. The finished message is written in a normal transaction and is recorded once. Record `ai_prompt` and `ai_answer` events for the timeline. If we later want the full agent view, the AI service becomes an `agent@1` producer.
+2. **Record AI streaming too.** An earlier draft dropped the streaming updates, but Yjs updates depend on earlier ones: skipping any leaves the replay unable to apply later edits from the server. The streaming updates repeat the growing answer, which gzip compresses well. AI prompts become markers by watching `ai_chat_messages` during replay. If we later want the full agent view, the AI service becomes an `agent@1` producer.
 3. **Batch.** One row per second of activity in a DO SQLite table `rec_pending(seq INTEGER PRIMARY KEY, stream, ts, records BLOB)` through `ctx.storage.sql`. Each row holds individually timestamped records (no `mergeUpdates`, which would lose keystroke timing). No secondary indexes, because every index row is billed as a write. The pending flush timer keeps the object awake until the batch lands, so hibernation can't drop it.
 4. **Roll segments.** At 5 minutes or 256 KB: build the segment (the snapshot is the state at the previous rollover, kept in DO storage), write it to R2 with `put(key, body, { onlyIf: { etagDoesNotMatch: '*' } })` (write only if absent; `null` back means it already exists), update `recordings.streams`, then delete the pending rows. R2 is written first and the write is conditional, so a crash at worst retries a write that turns into a no-op. Add a test that `etagDoesNotMatch: '*'` behaves this way on the binding; the docs only confirm it for the S3 API.
 5. **Finalize** on `handleStatusUpdate('completed')`, or **when idle**: the last connection leaves and nobody returns for 2 hours, which covers the 62% of rooms that are never ended. Flush, set `finalizing`, and start the `RecordingFinalize` Workflow with the recording id as the instance id (a duplicate start throws `instance.already_exists`, so it can't run twice). Its steps: verify (`finalHash` of the replay against the stored document), one step per analyzer, write the index, mark `ready`. Each step retries on its own. Steps pass R2 keys, never data (1 MiB limit per step result).
-6. **One alarm per DO.** `DocStore.scheduleExportRetry` already uses the single alarm, and Cloudflare still allows only one per object. Add an `Alarms` helper with named deadlines (`exportRetry`, `recordingIdle`) that always sets the alarm to the earliest and dispatches in `onAlarm`. This is the pattern the docs recommend; a Workflow `step.sleep` can't be reset when activity resumes. Each `setAlarm` counts as a row written, so only call it when the earliest deadline changes.
+6. **One alarm per DO.** `DocStore.scheduleExportRetry` already uses the single alarm, and setting another one overwrites it. Treat the alarm as a wake-up: `onAlarm` retries the export if there are unexported changes, finalizes the recording if the room has been empty for 2 hours, and sets the alarm again if either is still waiting. When scheduling, keep an earlier alarm that's already set.
 7. **Flush on wake.** A pending flush timer keeps the DO awake, but it doesn't survive eviction or a deploy. The pending rows are already in SQLite, so `onLoad` and `onAlarm` check for rows older than the rollover window and roll them.
-8. **Purge.** `purge()` calls `recordings.deleteForSubject('room', id)`. Storage is wiped with `wipeStorage()` (`internal/docStore.ts`), which also deletes the alarm: at our compatibility date (2025-06-01) `deleteAll()` leaves it in place. Fixed ahead of this work.
+8. **Purge.** `purge()` stops the recorder; the room delete path starts `RecordingDelete` for the recording's R2 prefix. Storage is wiped with `wipeStorage()` (`internal/docStore.ts`), which also deletes the alarm: at our compatibility date (2025-06-01) `deleteAll()` leaves it in place. Fixed ahead of this work.
 
 Edge cases:
 
@@ -254,15 +252,14 @@ Edge cases:
 
 ## Assessments
 
-Remote producer in the browser, writing an `editor-texts@1` stream `editor` and an `events@1` stream `events` through the ingest endpoint, with the Postgres `PendingStore`.
+Remote producer in the browser, writing an `editor-texts@1` stream `editor` and an `events@1` stream `events` to `POST /assessments/:subId/take/recording`, held in `recording_batches` until the attempt ends.
 
-1. **Stream token** issued when the attempt starts, `trust: client`.
-2. **Recorder** (`useSessionRecorder`), attached through a CodeMirror `EditorView.updateListener` in `CodeEditorPanel`. It encodes records with `packages/recording` in the browser: `ChangeSet.toJSON()` plus question and language, with `paste: tr.isUserEvent('input.paste')` and the paste size.
-3. **Events**: question switch, language switch, reset to starter, `visibilitychange` (blur and focus with duration), and a `writerId` per tab. Two tabs writing at once shows up as two writers.
-4. **Written answers**: full-text records for the textarea, throttled to 1 per second.
-5. **Transport**: piggyback on the existing save. `flushDirty` already sends the code. The save route also accepts `{ stream, writerId, seq, batch }` and calls `ingest()`, so there's no extra request. The `beforeunload` flush uses `fetch(..., { keepalive: true })` (64 KB limit, so cap the batch and keep any overflow in `sessionStorage`).
-6. **Server events**: `runTestCases` writes a `run` event (passed and failed counts) with `trust: server`, since practice runs aren't stored anywhere today.
-7. **Finalize** on submit or expiry through the same `RecordingFinalize` Workflow: build segments from `recording_batches` (snapshot = starter code), verify against `question_submissions.code`, run analyzers, write the index, set `ready`, delete the batches. Gaps in `seq` or a final text mismatch make it `incomplete` with the reason. The UI marks client data as a review aid, not evidence.
+1. **Auth and trust**: the route uses the candidate's submission token like the rest of `/take`, and stamps `trust: client`. The recording is created on the first batch.
+2. **Recorder** (`useSessionRecorder` in `TakeAssessmentContext`): records at `setCode` as a prefix/suffix diff against the previous text (`diffText`). Typing, the written-answer textarea and "reset to starter" all become single-range `edit` records, and loading a buffer becomes a `set`. Keys are `questionId:language` (or `questionId:written`). No CodeMirror in the core.
+3. **Events**: pastes (from the DOM `paste` event, size only), question switch, language switch, reset to starter, `visibilitychange` (blur and focus), and a `writerId` per tab. Two tabs writing at once shows up as two writers.
+4. **Transport**: a batch every few seconds on its own request, and one before submit. The `beforeunload` flush uses `fetch(..., { keepalive: true })` (64 KB limit, so cap the batch and keep any overflow in `sessionStorage`).
+5. **Server events** (`trust: server`): `run` from `/take/run`, `submit_question` from `/take/submit-code`, `submit` from `/take/submit`. Practice runs aren't stored anywhere else.
+6. **Finalize**: every way an attempt ends goes through `enqueueFinalGrading`, which starts `RecordingFinalize`. It builds segments from the batches (each writer in `seq` order, then merged by time), checks that each question's last edited buffer matches its saved draft code, runs the analyzers, writes the index, sets `ready` and deletes the batches. Gaps in `seq` or a final text mismatch make it `incomplete` with the reason. The UI marks client data as a review aid, not evidence.
 
 ## Take-homes (when we build them)
 
@@ -279,7 +276,7 @@ On the recording side this is all plug-ins:
 
 - A `git-commits@1` stream written by the push-event consumer. Push time is something we observed (`server`). Commit contents and author dates come from the candidate's machine and are marked `self_reported`.
 - The note and the submit go into the `events` stream.
-- The follow-up interview is a normal room recording. Both are linked to the candidate (`recording_links` with `subject_kind = 'candidate'`), so a `CandidateLayout` can show the take-home and the walkthrough together.
+- The follow-up interview is a normal room recording. Once rooms store their candidate, a `CandidateLayout` can show the take-home and the walkthrough together.
 - `TakeHomeLayout`: commit list, a diff between any two points, the note, test results.
 
 No CLI, no browser IDE for take-homes, no agent transcript import at first. If customers want more, each option is a row in "What a pivot would cost". Two dependencies outside recording only matter for an in-browser take-home: `DocStore` saves the whole document as one value (Durable Object values max out at 2 MiB), and the sandbox container doesn't keep installed dependencies between days.
@@ -294,9 +291,9 @@ No CLI, no browser IDE for take-homes, no agent transcript import at first. If c
 
 ## Access, privacy and retention
 
-- **Who can watch**: decided by the link resolvers. v1: members of the owning org. Segments are streamed through the API (`GET /recordings/:id/streams/:stream/segments/:seq`), never from public R2 URLs.
+- **Who can watch**: members of the owning org. Segments are streamed through the API (`GET /recordings/:id/streams/:stream/segments/:seq`), never from public R2 URLs.
 - **Sharing outside the org** (later): a signed link with an expiry, stored as a row so it can be revoked.
-- **Candidate notice**: keystroke-level recording is personal data. Add a line to `GuestStartView` and `AssessmentStartView` ("This session is recorded, including edits and when you leave the tab, so the hiring team can review it"), and to the privacy policy. Ship it before capture.
+- **Candidate notice**: keystroke-level recording is personal data, so candidates are told on the start screens and inside the room, and the privacy policy says so. Each notice ships in the same PR as the recording it describes: interviews in 1a, assessments in 1b.
 - **Candidates never see recordings** in v1.
 - **Retention**: per-org setting, default 12 months (open question). A daily job in `jobs.ts` deletes expired recordings and runs the orphan sweep. An R2 lifecycle rule (3 years) is the backstop.
 
@@ -327,7 +324,7 @@ These are facts with no verdicts. Lists and filters read them from `summary` wit
 | Cache API | **Later** | Edge cache for immutable segments, keyed by R2 key, after the auth check. Only helps latency: R2 reads cost $0.36 per million and egress is free. Per data center and doesn't work on previews |
 | R2 Infrequent Access | **Later** | Recordings older than 30 days, through a lifecycle rule. 30-day minimum, plus a retrieval fee |
 | Workers Analytics Engine | **Later** | Ops dashboards (bytes per recording, `incomplete` rate). Sampled and kept 3 months, so it isn't the record of anything |
-| Flagship | **Skip for now** | Capture on or off per org is a column on the org row; that's simpler and takes effect immediately. Consider Flagship if we want a kill switch or a percentage rollout |
+| Flagship | **Skip** | Recording applies to every org, so there's no per-org switch to manage. Consider it only if we ever need a kill switch faster than a revert |
 | K2 Streams | **No** | Durable logs, but 20 streams per account, no reading from an offset or time, and at most 30 days of retention. Recordings need a log per session, read by key, kept for months |
 | DO point-in-time recovery | **No** (as a recording backup) | 30 days, restores the whole object only |
 | Queues | **No new queue** | Workflows cover finalize. The only queue use is the Artifacts push subscription, which Queues delivers |
@@ -392,13 +389,13 @@ Contract suites in `packages/recording`, run against every implementation:
 - **Writer**: a crash between the R2 write and the pending delete, and between rollover and finalize.
 - **Reader**: unknown kinds, record types and format versions are skipped and reported.
 
-Product tests: the room producer with several clients and AI streaming, and the browser recorder (typing, paste, undo, reset, language switch, two tabs, a lost batch giving `incomplete`). Before enabling for everyone, run a one-hour session on staging and compare DO writes and R2 bytes with the table above.
+Product tests: the room producer with several clients and AI streaming, and the browser recorder (typing, paste, undo, reset, language switch, two tabs, a lost batch giving `incomplete`). Before merging each capture phase, run a one-hour session on staging and compare DO writes and R2 bytes with the table above.
 
 ## Open questions
 
 1. **Plan gating.** Every plan advertises playback. Keep it everywhere, or limit retention on Free?
 2. **Default retention.** 12 months is a guess. Ask the teams what their policies require.
 3. **Integrity wording.** Facts only ("pasted 840 characters at 12:31"), never "suspicious". Confirm that's the line.
-4. **Candidate timeline.** Is one view per candidate across assessment, take-home and interview something teams want? The links table allows it either way.
+4. **Candidate timeline.** Is one view per candidate across assessment, take-home and interview something teams want? Assessments already know their candidate; rooms would need a column.
 5. **Take-homes.** Do the teams give them today, do they allow agents, and do they already do a walkthrough call afterwards?
-6. **Interviewer notes and whiteboard in playback.** Both fit as extra streams or linked recordings. Wait for someone to ask.
+6. **Interviewer notes and whiteboard in playback.** Both fit as extra streams. Wait for someone to ask.

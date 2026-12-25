@@ -1,0 +1,28 @@
+{
+  "name": "@coderscreen/recording",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Session recording: segment format, stream kinds, replay and analyzers. No platform imports.",
+  "scripts": {
+    "lint": "biome check",
+    "lint:fix": "biome check --write",
+    "format": "biome format --write",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lib0": "^0.2.114",
+    "yjs": "^13.6.27"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.3",
+    "typescript": "^5.8.3",
+    "vitest": "~3.0.9"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./yjs-doc": "./src/kinds/yjsDoc.ts",
+    "./editor-texts": "./src/kinds/editorTexts.ts"
+  }
+}

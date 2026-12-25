@@ -23,6 +23,7 @@ export const Entities = {
   questionLibrary: 'ql',
   questionLibraryTestCase: 'qltc',
   apiKey: 'apik',
+  recording: 'rec',
 } as const;
 
 type Entities = typeof Entities;
