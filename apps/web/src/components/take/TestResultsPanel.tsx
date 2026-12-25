@@ -19,7 +19,7 @@ import {
   RiPlayLine,
   RiSendPlaneLine,
 } from '@remixicon/react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { formatDatetime } from '@/lib/dateUtils';
 
 export type TestCaseFailureReason = 'passed' | 'compile' | 'timeout' | 'crash' | 'wrong_output';
@@ -31,17 +31,20 @@ const FAILURE_LABEL: Record<Exclude<TestCaseFailureReason, 'passed'>, string> = 
   wrong_output: 'Wrong output',
 };
 
-interface TestResult {
+export interface TestResult {
   testCaseId: string;
   label?: string;
   args?: unknown[];
   expectedReturn?: unknown;
   failureReason?: TestCaseFailureReason;
   actualOutput: string;
+  consoleOutput: string;
   stderr: string;
   passed: boolean;
   executionTimeMs: number;
 }
+
+const RUN_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘ Enter' : 'Ctrl+Enter';
 
 interface TestCase {
   id: string;
@@ -83,12 +86,12 @@ export const TestResultsPanel = ({
 }: TestResultsPanelProps) => {
   const [activeTab, setActiveTab] = useState<'testCases' | 'results' | 'history'>('testCases');
 
-  // Auto-switch to results tab when results arrive
+  const isBusy = isRunning || isSubmitting;
+
+  // Show progress as soon as a run starts, then the results it produces.
   useEffect(() => {
-    if (results) {
-      setActiveTab('results');
-    }
-  }, [results]);
+    if (isBusy || results) setActiveTab('results');
+  }, [isBusy, results]);
 
   const passed = results?.filter((r) => r.passed).length ?? 0;
 
@@ -127,7 +130,13 @@ export const TestResultsPanel = ({
         </Tabs>
 
         <div className='flex items-center gap-2'>
-          <Button variant='secondary' icon={RiPlayLine} onClick={onRunTests} isLoading={isRunning}>
+          <Button
+            variant='secondary'
+            icon={RiPlayLine}
+            onClick={onRunTests}
+            isLoading={isRunning}
+            title={`Run the visible tests (${RUN_SHORTCUT})`}
+          >
             Run
           </Button>
           {/* Scoped to this question on purpose. "Submit" alone reads as
@@ -143,7 +152,7 @@ export const TestResultsPanel = ({
         {activeTab === 'testCases' ? (
           <TestCasesContent testCases={testCases} functionName={functionName} />
         ) : activeTab === 'results' ? (
-          <ResultsContent results={results} isRunning={isRunning} functionName={functionName} />
+          <ResultsContent results={results} isRunning={isBusy} functionName={functionName} />
         ) : (
           <HistoryContent history={history} onRestoreCode={onRestoreCode} />
         )}
@@ -186,47 +195,78 @@ const TestCasesContent = ({
 
   return (
     <div className='h-full flex flex-col'>
-      {/* Case pills */}
-      <div className='flex items-center gap-1 px-4 pt-3 pb-2'>
-        {testCases.map((_, i) => (
-          <button
-            type='button'
-            // biome-ignore lint/suspicious/noArrayIndexKey: test cases are a fixed positional list that never reorders
-            key={i}
-            className={`px-3 py-1 rounded text-sm font-medium transition-colors cursor-pointer ${
-              i === selectedIndex
-                ? 'bg-gray-200 text-gray-900'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-            onClick={() => setSelectedIndex(i)}
-          >
-            Case {i + 1}
-          </button>
-        ))}
-      </div>
+      <CasePills
+        cases={testCases.map((tc) => ({ id: tc.id }))}
+        selectedIndex={selectedIndex}
+        onSelect={setSelectedIndex}
+      />
 
       {/* Selected case rendered as function call → expected return */}
       <div className='flex-1 overflow-y-auto px-4 pb-4 space-y-4'>
         {selected && (
           <>
-            <div>
-              <p className='text-sm text-gray-500 mb-1.5'>Call</p>
-              <div className='bg-gray-100 rounded-lg px-4 py-3 font-mono text-sm text-gray-900 whitespace-pre-wrap break-all'>
-                {formatCall(functionName, selected.args)}
-              </div>
-            </div>
-            <div>
-              <p className='text-sm text-gray-500 mb-1.5'>Expected return</p>
-              <div className='bg-gray-100 rounded-lg px-4 py-3 font-mono text-sm text-gray-900 whitespace-pre-wrap break-all'>
-                {formatReturn(selected.expectedReturn)}
-              </div>
-            </div>
+            {selected.label && <CaseName>{selected.label}</CaseName>}
+            <ValueBlock title='Call'>{formatCall(functionName, selected.args)}</ValueBlock>
+            <ValueBlock title='Expected return'>{formatReturn(selected.expectedReturn)}</ValueBlock>
           </>
         )}
       </div>
     </div>
   );
 };
+
+const CasePills = ({
+  cases,
+  selectedIndex,
+  onSelect,
+}: {
+  cases: { id: string; passed?: boolean }[];
+  selectedIndex: number;
+  onSelect: (index: number) => void;
+}) => (
+  <div className='flex flex-wrap items-center gap-1 px-4 pt-3 pb-2'>
+    {cases.map((c, i) => (
+      <button
+        type='button'
+        key={c.id}
+        aria-pressed={i === selectedIndex}
+        className={`flex items-center gap-1 px-3 py-1 rounded text-sm font-medium transition-colors cursor-pointer ${
+          i === selectedIndex ? 'bg-gray-200 text-gray-900' : 'text-gray-500 hover:text-gray-700'
+        }`}
+        onClick={() => onSelect(i)}
+      >
+        {c.passed === true && <RiCheckLine aria-label='Passed' className='size-4 text-green-600' />}
+        {c.passed === false && <RiCloseLine aria-label='Failed' className='size-4 text-red-600' />}
+        Case {i + 1}
+      </button>
+    ))}
+  </div>
+);
+
+const CaseName = ({ children }: { children: ReactNode }) => (
+  <p className='text-sm font-semibold text-gray-900'>{children}</p>
+);
+
+const ValueBlock = ({
+  title,
+  tone = 'neutral',
+  children,
+}: {
+  title: string;
+  tone?: 'neutral' | 'error';
+  children: ReactNode;
+}) => (
+  <div>
+    <p className='text-sm text-gray-500 mb-1.5'>{title}</p>
+    <div
+      className={`rounded-lg px-4 py-3 font-mono text-sm whitespace-pre-wrap break-all ${
+        tone === 'error' ? 'bg-red-50 text-red-700' : 'bg-gray-100 text-gray-900'
+      }`}
+    >
+      {children}
+    </div>
+  </div>
+);
 
 const ResultsContent = ({
   results,
@@ -237,8 +277,12 @@ const ResultsContent = ({
   isRunning: boolean;
   functionName: string;
 }) => {
-  const [expandedCase, setExpandedCase] = useState<string | null>(null);
-  const [showPassed, setShowPassed] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
+  // Open on the first failure, which is what the candidate needs to see next.
+  useEffect(() => {
+    setSelectedIndex(Math.max(0, results?.findIndex((r) => !r.passed) ?? 0));
+  }, [results]);
 
   if (isRunning) {
     return (
@@ -256,144 +300,91 @@ const ResultsContent = ({
       <div className='h-full flex items-center justify-center'>
         <div className='flex items-center gap-2 text-sm text-gray-400'>
           <RiPlayLine className='size-4' />
-          Click &quot;Run Tests&quot; to test your code
+          Press Run or {RUN_SHORTCUT} to test your code
         </div>
       </div>
     );
   }
 
+  if (results.length === 0) {
+    return (
+      <div className='h-full flex items-center justify-center'>
+        <span className='text-sm text-gray-400'>No visible test cases</span>
+      </div>
+    );
+  }
+
   const passedCount = results.filter((r) => r.passed).length;
-  const failedCount = results.length - passedCount;
+  const firstFailure = results.find((r) => !r.passed);
+  const selected = results[selectedIndex] ?? results[0];
 
   return (
     <div className='h-full flex flex-col'>
-      {/* Summary bar */}
-      <div className='flex items-center gap-3 px-4 py-2 border-b border-gray-100'>
-        <span className='text-sm font-medium text-gray-700'>{results.length} tests</span>
-        {passedCount > 0 && (
-          <span className='flex items-center gap-1 text-sm text-green-600'>
-            <RiCheckLine className='size-4' />
-            {passedCount} passed
-          </span>
-        )}
-        {failedCount > 0 && (
-          <span className='flex items-center gap-1 text-sm text-red-600'>
-            <RiCloseLine className='size-4' />
-            {failedCount} failed
-          </span>
-        )}
+      <div className='flex items-center gap-2 px-4 pt-3'>
+        <span
+          className={`flex items-center gap-1 font-semibold ${
+            firstFailure ? 'text-red-600' : 'text-green-600'
+          }`}
+        >
+          {firstFailure ? <RiCloseLine className='size-5' /> : <RiCheckLine className='size-5' />}
+          {firstFailure ? failureLabel(firstFailure) : 'Passed'}
+        </span>
+        <span className='text-sm text-gray-500'>
+          {passedCount} of {results.length} visible {results.length === 1 ? 'test' : 'tests'} passed
+        </span>
       </div>
 
-      <div className='flex-1 overflow-y-auto'>
-        {/* Failed cases — always visible, clickable to expand */}
-        {failedCount > 0 && (
-          <div className='px-4 pt-3 pb-2'>
-            <p className='text-sm font-medium text-red-600 mb-2'>Failed</p>
-            <div className='space-y-1'>
-              {results.map((result, index) => {
-                if (result.passed) return null;
-                const isExpanded = expandedCase === result.testCaseId;
-                return (
-                  <div key={result.testCaseId}>
-                    <button
-                      type='button'
-                      className='w-full flex items-center gap-2 py-2 px-3 rounded hover:bg-red-50 cursor-pointer transition-colors'
-                      onClick={() => setExpandedCase(isExpanded ? null : result.testCaseId)}
-                    >
-                      <RiCloseLine className='size-4 text-red-500 shrink-0' />
-                      <span className='flex-1 text-left text-sm text-gray-700'>
-                        Case {index + 1}
-                      </span>
-                      {result.failureReason && result.failureReason !== 'passed' && (
-                        <span className='text-xs px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700'>
-                          {FAILURE_LABEL[result.failureReason]}
-                        </span>
-                      )}
+      <CasePills
+        cases={results.map((r) => ({ id: r.testCaseId, passed: r.passed }))}
+        selectedIndex={results.indexOf(selected)}
+        onSelect={setSelectedIndex}
+      />
 
-                      {isExpanded ? (
-                        <RiArrowDownSLine className='size-4 text-gray-400' />
-                      ) : (
-                        <RiArrowRightSLine className='size-4 text-gray-400' />
-                      )}
-                    </button>
-
-                    {isExpanded && (
-                      <div className='pl-9 pr-3 pb-3 pt-1 space-y-3'>
-                        {result.args !== undefined && (
-                          <div>
-                            <p className='text-sm text-gray-500 mb-1.5'>Call</p>
-                            <div className='bg-gray-100 rounded-lg px-4 py-3 font-mono text-sm text-gray-900 whitespace-pre-wrap break-all'>
-                              {formatCall(functionName, result.args)}
-                            </div>
-                          </div>
-                        )}
-                        {result.expectedReturn !== undefined && (
-                          <div>
-                            <p className='text-sm text-gray-500 mb-1.5'>Expected return</p>
-                            <div className='bg-gray-100 rounded-lg px-4 py-3 font-mono text-sm text-gray-900 whitespace-pre-wrap break-all'>
-                              {formatReturn(result.expectedReturn)}
-                            </div>
-                          </div>
-                        )}
-                        <div>
-                          <p className='text-sm text-gray-500 mb-1.5'>Your return</p>
-                          <div className='bg-red-50 rounded-lg px-4 py-3 font-mono text-sm text-red-700 whitespace-pre-wrap break-all'>
-                            {result.actualOutput || '(no output)'}
-                          </div>
-                        </div>
-                        {result.stderr && (
-                          <div>
-                            <p className='text-sm text-gray-500 mb-1.5'>Stderr</p>
-                            <div className='bg-red-50 rounded-lg px-4 py-3 font-mono text-sm text-red-700 whitespace-pre-wrap break-all'>
-                              {result.stderr}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Passed cases — collapsed behind toggle */}
-        {passedCount > 0 && (
-          <div className='px-4 pt-3 pb-3'>
-            <button
-              type='button'
-              className='flex items-center gap-1 text-sm font-medium text-green-600 mb-2 cursor-pointer hover:text-green-700 transition-colors'
-              onClick={() => setShowPassed(!showPassed)}
-            >
-              {showPassed ? (
-                <RiArrowDownSLine className='size-4' />
-              ) : (
-                <RiArrowRightSLine className='size-4' />
-              )}
-              {passedCount} Passed
-            </button>
-
-            {showPassed && (
-              <div className='space-y-1'>
-                {results.map((result, index) => {
-                  if (!result.passed) return null;
-                  return (
-                    <div
-                      key={result.testCaseId}
-                      className='flex items-center gap-2 py-1.5 px-3 rounded bg-green-50 text-sm text-green-700'
-                    >
-                      <RiCheckLine className='size-4 shrink-0' />
-                      <span className='flex-1'>Case {index + 1}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+      <div className='flex-1 overflow-y-auto px-4 pb-4 space-y-4'>
+        <ResultDetail result={selected} functionName={functionName} />
       </div>
     </div>
+  );
+};
+
+const failureLabel = (result: TestResult) =>
+  FAILURE_LABEL[
+    result.failureReason && result.failureReason !== 'passed'
+      ? result.failureReason
+      : 'wrong_output'
+  ];
+
+const ResultDetail = ({ result, functionName }: { result: TestResult; functionName: string }) => {
+  // Without a return value, the error is the answer to "what happened?".
+  const returned = result.passed || result.failureReason === 'wrong_output';
+
+  return (
+    <>
+      {result.label && <CaseName>{result.label}</CaseName>}
+      {!returned && (
+        <ValueBlock title={failureLabel(result)} tone='error'>
+          {result.stderr ||
+            (result.failureReason === 'timeout'
+              ? "Your code didn't finish within the time limit."
+              : 'Your code stopped without an error message.')}
+        </ValueBlock>
+      )}
+      {returned && (
+        <ValueBlock title='Your return' tone={result.passed ? 'neutral' : 'error'}>
+          {result.actualOutput || '(nothing)'}
+        </ValueBlock>
+      )}
+      {result.expectedReturn !== undefined && (
+        <ValueBlock title='Expected return'>{formatReturn(result.expectedReturn)}</ValueBlock>
+      )}
+      {result.args !== undefined && (
+        <ValueBlock title='Call'>{formatCall(functionName, result.args)}</ValueBlock>
+      )}
+      {result.consoleOutput && (
+        <ValueBlock title='Console output'>{result.consoleOutput}</ValueBlock>
+      )}
+      {returned && result.stderr && <ValueBlock title='Stderr'>{result.stderr}</ValueBlock>}
+    </>
   );
 };
 

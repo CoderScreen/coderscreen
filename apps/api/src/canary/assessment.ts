@@ -8,7 +8,8 @@ import { AssessmentSubmissionService } from '@/services/AssessmentSubmission.ser
 import { expect, sleep, step } from './check';
 import { CANARY } from './fixtures';
 
-const CORRECT = 'def add(a: int, b: int) -> int:\n    return a + b\n';
+// Prints on purpose: debug output must never cost a candidate their score.
+const CORRECT = 'def add(a: int, b: int) -> int:\n    print("adding", a, b)\n    return a + b\n';
 const BROKEN = 'def add(a: int, b: int) -> int:\n    return a - b\n';
 
 // The grading queue usually finishes within seconds; allow for a cold sandbox.

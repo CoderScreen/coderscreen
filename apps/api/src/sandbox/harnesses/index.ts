@@ -7,7 +7,8 @@ import * as ruby from './ruby';
 import * as typescript from './typescript';
 
 interface HarnessModule {
-  buildHarness(signature: Signature): string;
+  /** Calls the function and prints its JSON return value between two copies of `returnMarker`. */
+  buildHarness(signature: Signature, returnMarker: string): string;
   buildStarter(signature: Signature): string;
 }
 

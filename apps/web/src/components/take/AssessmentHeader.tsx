@@ -7,10 +7,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@coderscreen/ui/dialog';
-import { RiArrowGoBackLine, RiArrowLeftLine, RiLoader4Line, RiTimeLine } from '@remixicon/react';
+import {
+  RiArrowGoBackLine,
+  RiArrowLeftLine,
+  RiCheckLine,
+  RiErrorWarningLine,
+  RiLoader4Line,
+  RiTimeLine,
+} from '@remixicon/react';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { useTakeAssessment } from '@/contexts/TakeAssessmentContext';
+import { type SaveStatus, useTakeAssessment } from '@/contexts/TakeAssessmentContext';
 
 interface AssessmentHeaderProps {
   mode: 'overview' | 'coding';
@@ -19,7 +26,7 @@ interface AssessmentHeaderProps {
 }
 
 export const AssessmentHeader = ({ mode, gradedByHand = false }: AssessmentHeaderProps) => {
-  const { assessment, submission, timeRemainingMs, isSaving, saveCurrentCode, subId, token } =
+  const { assessment, submission, timeRemainingMs, saveStatus, saveCurrentCode, subId, token } =
     useTakeAssessment();
   const [showBackDialog, setShowBackDialog] = useState(false);
   const navigate = useNavigate();
@@ -69,12 +76,7 @@ export const AssessmentHeader = ({ mode, gradedByHand = false }: AssessmentHeade
 
         {/* Right */}
         <div className='flex items-center gap-3'>
-          {mode === 'coding' && isSaving && (
-            <span className='flex items-center gap-1 text-sm text-gray-400'>
-              <RiLoader4Line className='size-4 animate-spin' />
-              Saving...
-            </span>
-          )}
+          {mode === 'coding' && <SaveIndicator status={saveStatus} />}
 
           {timeRemainingMs !== null && (
             <div className={`flex items-center gap-1.5 font-mono font-semibold ${getTimerColor()}`}>
@@ -110,5 +112,31 @@ export const AssessmentHeader = ({ mode, gradedByHand = false }: AssessmentHeade
         </DialogContent>
       </Dialog>
     </>
+  );
+};
+
+const SaveIndicator = ({ status }: { status: SaveStatus }) => {
+  if (status === 'error') {
+    return (
+      <span role='alert' className='flex items-center gap-1 text-sm text-red-600'>
+        <RiErrorWarningLine className='size-4' />
+        Not saved. Retrying…
+      </span>
+    );
+  }
+  return (
+    <span className='flex items-center gap-1 text-sm text-gray-500'>
+      {status === 'saving' ? (
+        <>
+          <RiLoader4Line className='size-4 animate-spin' />
+          Saving…
+        </>
+      ) : (
+        <>
+          <RiCheckLine className='size-4' />
+          Saved
+        </>
+      )}
+    </span>
   );
 };

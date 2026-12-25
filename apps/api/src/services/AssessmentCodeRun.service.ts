@@ -7,6 +7,7 @@ import type { TestCaseFailureReason } from '@coderscreen/db/testCaseResult.db';
 import { Context } from 'hono';
 import { reportError } from '@/lib/report';
 import { getHarness, preprocessCandidateCode } from '@/sandbox/harnesses';
+import { createReturnMarker, splitHarnessOutput } from '@/sandbox/harnessOutput';
 import { LANGUAGE_CONFIG } from '@/sandbox/languageCommands';
 import { AppContext } from '..';
 
@@ -66,6 +67,7 @@ function unsupportedLanguageResults(
     passed: false,
     failureReason: 'crash',
     actualOutput: '',
+    consoleOutput: '',
     stderr: `Language "${language}" is not supported for function-mode questions`,
     exitCode: 1,
     executionTimeMs: 0,
@@ -76,7 +78,10 @@ export interface TestCaseRunResult {
   testCaseId: string;
   passed: boolean;
   failureReason: TestCaseFailureReason;
+  /** The function's return value, JSON-encoded. Empty if it never returned. */
   actualOutput: string;
+  /** What the candidate's code printed. */
+  consoleOutput: string;
   stderr: string;
   exitCode: number;
   executionTimeMs: number;
@@ -113,8 +118,9 @@ export class AssessmentCodeRunService {
 
     // Assemble the file: candidate code (preprocessed) + auto-appended harness.
     // The candidate's function is in scope when the harness runs.
+    const returnMarker = createReturnMarker();
     const candidateCode = preprocessCandidateCode(code, language);
-    const fileContents = candidateCode + harness.buildHarness(signature);
+    const fileContents = candidateCode + harness.buildHarness(signature, returnMarker);
     await withRetry(() => sandbox.writeFile(filePath, fileContents));
 
     // Compile step (once) for compiled languages — currently none of our
@@ -135,7 +141,8 @@ export class AssessmentCodeRunService {
           testCaseId: tc.id,
           passed: false,
           failureReason: 'compile',
-          actualOutput: stdout,
+          actualOutput: '',
+          consoleOutput: stdout,
           stderr,
           exitCode: compileResult.exitCode,
           executionTimeMs: 0,
@@ -160,6 +167,8 @@ export class AssessmentCodeRunService {
           })
         );
         const executionTimeMs = Date.now() - start;
+        const { returned, ...output } = splitHarnessOutput(result.stdout, returnMarker);
+        const consoleOutput = capOutput(output.consoleOutput);
 
         // Heuristic: a non-success result that hit the budget is almost always
         // a timeout. Sandbox SDK doesn't always throw — sometimes it sets
@@ -171,7 +180,8 @@ export class AssessmentCodeRunService {
             testCaseId: tc.id,
             passed: false,
             failureReason: looksLikeTimeout ? 'timeout' : 'crash',
-            actualOutput: capOutput(result.stdout),
+            actualOutput: '',
+            consoleOutput,
             stderr: capOutput(result.stderr),
             exitCode: result.exitCode,
             executionTimeMs,
@@ -179,31 +189,33 @@ export class AssessmentCodeRunService {
           continue;
         }
 
-        // The harness writes a single JSON value to stdout (no trailing
-        // newline; languages with print() that adds one are still fine —
-        // JSON.parse tolerates surrounding whitespace).
-        let returnValue: unknown;
-        try {
-          returnValue = JSON.parse(result.stdout);
-        } catch {
+        if (returned === null) {
           results.push({
             testCaseId: tc.id,
             passed: false,
             failureReason: 'crash',
-            actualOutput: capOutput(result.stdout),
-            stderr: capOutput(result.stderr || 'Could not parse function return value as JSON'),
+            actualOutput: '',
+            consoleOutput,
+            stderr: capOutput(result.stderr || 'Your code exited before the function returned'),
             exitCode: result.exitCode,
             executionTimeMs,
           });
           continue;
         }
 
-        const matched = deepJsonEqual(returnValue, tc.expectedReturn);
+        // Values JSON can't hold (undefined, NaN) don't parse, so they can't
+        // match. The candidate still sees them as what they returned.
+        let matched = false;
+        try {
+          matched = deepJsonEqual(JSON.parse(returned), tc.expectedReturn);
+        } catch {}
+
         results.push({
           testCaseId: tc.id,
           passed: matched,
           failureReason: matched ? 'passed' : 'wrong_output',
-          actualOutput: capOutput(result.stdout),
+          actualOutput: capOutput(returned),
+          consoleOutput,
           stderr: capOutput(result.stderr),
           exitCode: result.exitCode,
           executionTimeMs,
@@ -223,6 +235,7 @@ export class AssessmentCodeRunService {
           passed: false,
           failureReason: looksLikeTimeout ? 'timeout' : 'crash',
           actualOutput: '',
+          consoleOutput: '',
           stderr: capOutput(message),
           exitCode: 1,
           executionTimeMs,

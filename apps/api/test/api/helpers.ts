@@ -164,6 +164,7 @@ export function stubCodeRunner(
         passed: ok,
         failureReason: ok ? 'passed' : 'wrong_output',
         actualOutput: ok ? JSON.stringify(tc.expectedReturn) : 'null',
+        consoleOutput: '',
         stderr: '',
         exitCode: 0,
         executionTimeMs: 1,

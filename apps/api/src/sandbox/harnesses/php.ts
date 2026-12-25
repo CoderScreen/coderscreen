@@ -9,7 +9,7 @@ function ${signature.functionName}(${params}) {
 `;
 }
 
-export function buildHarness(signature: Signature): string {
+export function buildHarness(signature: Signature, returnMarker: string): string {
   // Assumes the candidate's code opens `<?php` and does not close it. The
   // runner strips any trailing `?>` from the candidate code before appending
   // so this stays inside the open PHP block.
@@ -19,6 +19,6 @@ export function buildHarness(signature: Signature): string {
 // --- harness (auto-appended) ---
 $__input = file_get_contents('php://stdin');
 $__args = json_decode($__input, true);
-echo json_encode(${signature.functionName}(${args}));
+echo '${returnMarker}' . json_encode(${signature.functionName}(${args})) . '${returnMarker}';
 `;
 }

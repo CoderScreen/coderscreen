@@ -8,12 +8,12 @@ end
 `;
 }
 
-export function buildHarness(signature: Signature): string {
+export function buildHarness(signature: Signature, returnMarker: string): string {
   return `
 
 # --- harness (auto-appended) ---
 require 'json'
 __args = JSON.parse(STDIN.read)
-print JSON.generate(${signature.functionName}(*__args))
+print '${returnMarker}' + JSON.generate(${signature.functionName}(*__args)) + '${returnMarker}'
 `;
 }

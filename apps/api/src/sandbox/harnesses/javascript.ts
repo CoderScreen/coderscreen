@@ -8,12 +8,12 @@ export function buildStarter(signature: Signature): string {
 `;
 }
 
-export function buildHarness(signature: Signature): string {
+export function buildHarness(signature: Signature, returnMarker: string): string {
   return `
 
 // --- harness (auto-appended) ---
 const __input = require('fs').readFileSync(0, 'utf8');
 const __args = JSON.parse(__input);
-process.stdout.write(JSON.stringify(${signature.functionName}(...__args)));
+process.stdout.write('${returnMarker}' + JSON.stringify(${signature.functionName}(...__args)) + '${returnMarker}');
 `;
 }

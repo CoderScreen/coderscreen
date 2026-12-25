@@ -48,7 +48,9 @@ export const TanstackQueryClient = new QueryClient({
     ): void => {
       // Don't toast abort errors (e.g. user cancelled a running execution)
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      handleApiError(error, mutation.meta?.ERROR_MESSAGE as string);
+      if (!mutation.meta?.SKIP_ERROR_TOAST) {
+        handleApiError(error, mutation.meta?.ERROR_MESSAGE as string);
+      }
       throw error;
     },
     onSuccess: (

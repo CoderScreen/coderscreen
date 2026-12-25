@@ -79,7 +79,8 @@ export const useSaveCode = (subId: string, token: string) => {
       }
       return response.json();
     },
-    // Silent — no toasts for auto-save
+    // The header shows whether the draft is saved, and failed saves retry.
+    meta: { SKIP_ERROR_TOAST: true },
   });
 
   return {
