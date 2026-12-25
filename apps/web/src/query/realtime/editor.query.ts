@@ -133,7 +133,7 @@ export const getFileTypeFromPath = (path: string): FileType => {
 // loaded with the JS/TS extension, so Python, Go, Rust, etc. were rendered (and
 // auto-indented) as TypeScript. Types without an installed grammar (e.g. ruby,
 // bash) fall back to plain text rather than the wrong language.
-const getLanguageExtension = (fileType: FileType): Extension => {
+export const getLanguageExtension = (fileType: FileType): Extension => {
   switch (fileType) {
     case 'javascript':
     case 'jsx':

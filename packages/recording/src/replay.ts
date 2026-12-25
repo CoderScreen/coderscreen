@@ -177,7 +177,11 @@ export class StreamCursor<State> {
     private readonly kind: StreamKind<State>,
     meta: StreamMeta,
     private readonly load: (seq: number) => Promise<SegmentData | null>,
-    private readonly onApply?: (entry: RecordEntry, decoded: unknown, state: State) => void
+    private readonly on: {
+      /** Replay is starting again from `state`. */
+      start?: (state: State) => void;
+      apply?: (entry: RecordEntry, decoded: unknown, state: State) => void;
+    } = {}
   ) {
     this.segments = [...meta.segments].sort((a, b) => a.seq - b.seq);
   }
@@ -212,6 +216,7 @@ export class StreamCursor<State> {
         return gap;
       }
       this.position = position;
+      this.on.start?.(position.state);
     }
 
     while (position.record < segment.records.length && segment.records[position.record].t <= t) {
@@ -221,7 +226,7 @@ export class StreamCursor<State> {
       const result = applyEntry(this.kind, position.state, entry);
       if (!result.ok) continue;
       position.state = result.state;
-      this.onApply?.(entry, result.decoded, position.state);
+      this.on.apply?.(entry, result.decoded, position.state);
     }
     position.time = t;
     return { status: 'ok', state: position.state };

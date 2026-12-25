@@ -67,6 +67,25 @@ export const roomRouter = new Hono<AppContext>()
       return ctx.json(result, 201);
     }
   )
+  // GET /rooms/recorded - Which rooms have a recording to watch
+  .get(
+    '/recorded',
+    describeRoute({
+      description: 'Ids of the rooms that have a recording to watch',
+      responses: { 200: { description: 'Room ids' } },
+    }),
+    async (ctx) => ctx.json(await new RoomService(ctx).listRecordedRoomIds())
+  )
+  // GET /rooms/:id/recording - The room's recording, without its segments
+  .get(
+    '/:id/recording',
+    describeRoute({
+      description: "Get a room's recording and its timeline",
+      responses: { 200: { description: 'The recording, or null if there is none' } },
+    }),
+    zValidator('param', z.object({ id: idString('room') })),
+    async (ctx) => ctx.json(await new RoomService(ctx).getRecording(ctx.req.valid('param').id))
+  )
   // GET /rooms/:id - Get a specific room
   .get(
     '/:id',

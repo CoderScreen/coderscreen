@@ -398,3 +398,37 @@ describe('LiveRecorder', () => {
     });
   });
 });
+
+describe('playing an interview back', () => {
+  const getRecording = async (org: TestOrg, id: Id<'room'>) =>
+    (await org.api.rooms[':id'].recording.$get({ param: { id } })).json();
+  const getSegment = (org: TestOrg, id: string, seq: string) =>
+    org.api.recordings[':id'].streams[':stream'].segments[':seq'].$get({
+      param: { id, stream: 'doc', seq },
+    });
+
+  it('serves a finished recording to its organization only', async () => {
+    const [org, other] = await Promise.all([createOrg(), createOrg()]);
+    const room = await createRoom(org);
+    await type(room.stub, 'hello');
+    expect(await getRecording(org, room.id)).toMatchObject({ status: 'recording', index: null });
+    expect(await (await org.api.rooms.recorded.$get()).json()).toEqual([]);
+
+    await org.api.rooms[':id'].end.$post({ param: { id: room.id } });
+    const { id } = await finished(room.id);
+    const recording = await getRecording(org, room.id);
+    expect(recording?.index?.markers.map((m) => m.type)).toContain('ended');
+    expect(await (await org.api.rooms.recorded.$get()).json()).toEqual([room.id]);
+
+    const res = await getSegment(org, id, '0');
+    const segment = await decodeSegment(new Uint8Array(await res.arrayBuffer()));
+    expect(segment.records.length).toBe(
+      recording?.streams.find((s) => s.name === 'doc')?.segments[0].records
+    );
+    expect((await getSegment(org, id, '99')).status).toBe(404);
+
+    expect(await getRecording(other, room.id)).toBeNull();
+    expect(await (await other.api.rooms.recorded.$get()).json()).toEqual([]);
+    expect((await getSegment(other, id, '0')).status).toBe(404);
+  });
+});

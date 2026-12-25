@@ -1,7 +1,7 @@
 import { generateId, Id } from '@coderscreen/common/id';
 import { recordingTable } from '@coderscreen/db/recording.db';
 import { RoomEntity, roomTable } from '@coderscreen/db/room.db';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, ne } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -105,6 +105,40 @@ export class RoomService {
       .from(roomTable)
       .where(eq(roomTable.organizationId, orgId))
       .orderBy(desc(roomTable.createdAt));
+  }
+
+  /** Which of the org's rooms have a recording that can be watched. */
+  async listRecordedRoomIds() {
+    const { orgId } = getSession(this.ctx);
+    const rows = await this.db
+      .select({ roomId: recordingTable.roomId })
+      .from(recordingTable)
+      .where(
+        and(
+          eq(recordingTable.organizationId, orgId),
+          isNotNull(recordingTable.roomId),
+          isNotNull(recordingTable.finalizedAt),
+          ne(recordingTable.status, 'failed')
+        )
+      );
+    return rows.map((row) => row.roomId);
+  }
+
+  /** The room's recording with its timeline, or null if it was never recorded. */
+  async getRecording(id: Id<'room'>) {
+    const { orgId } = getSession(this.ctx);
+    const [recording] = await this.db
+      .select({
+        id: recordingTable.id,
+        status: recordingTable.status,
+        streams: recordingTable.streams,
+        finalizedAt: recordingTable.finalizedAt,
+      })
+      .from(recordingTable)
+      .where(and(eq(recordingTable.roomId, id), eq(recordingTable.organizationId, orgId)));
+    if (!recording) return null;
+    const objects = new RecordingObjects(this.ctx.env.RECORDINGS_BUCKET, orgId, recording.id);
+    return { ...recording, index: recording.finalizedAt ? await objects.getIndex() : null };
   }
 
   async updateRoom(id: Id<'room'>, values: Partial<RoomEntity>) {

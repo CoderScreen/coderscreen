@@ -27,6 +27,7 @@ import { Route as AppQuestionsIndexRouteImport } from './routes/_app/questions/i
 import { Route as AppCandidatesIndexRouteImport } from './routes/_app/candidates.index'
 import { Route as AppAssessmentsIndexRouteImport } from './routes/_app/assessments/index'
 import { Route as RoomRoomIdSummaryRouteImport } from './routes/room/$roomId/summary'
+import { Route as RoomRoomIdPlaybackRouteImport } from './routes/room/$roomId/playback'
 import { Route as AppSettingsTeamRouteImport } from './routes/_app/settings/team'
 import { Route as AppSettingsBillingRouteImport } from './routes/_app/settings/billing'
 import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings/api-keys'
@@ -130,6 +131,11 @@ const AppAssessmentsIndexRoute = AppAssessmentsIndexRouteImport.update({
 const RoomRoomIdSummaryRoute = RoomRoomIdSummaryRouteImport.update({
   id: '/room/$roomId/summary',
   path: '/room/$roomId/summary',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoomRoomIdPlaybackRoute = RoomRoomIdPlaybackRouteImport.update({
+  id: '/room/$roomId/playback',
+  path: '/room/$roomId/playback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppSettingsTeamRoute = AppSettingsTeamRouteImport.update({
@@ -236,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/billing': typeof AppSettingsBillingRoute
   '/settings/team': typeof AppSettingsTeamRoute
+  '/room/$roomId/playback': typeof RoomRoomIdPlaybackRoute
   '/room/$roomId/summary': typeof RoomRoomIdSummaryRoute
   '/assessments': typeof AppAssessmentsIndexRoute
   '/candidates': typeof AppCandidatesIndexRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByTo {
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/billing': typeof AppSettingsBillingRoute
   '/settings/team': typeof AppSettingsTeamRoute
+  '/room/$roomId/playback': typeof RoomRoomIdPlaybackRoute
   '/room/$roomId/summary': typeof RoomRoomIdSummaryRoute
   '/assessments': typeof AppAssessmentsIndexRoute
   '/candidates': typeof AppCandidatesIndexRoute
@@ -304,6 +312,7 @@ export interface FileRoutesById {
   '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/billing': typeof AppSettingsBillingRoute
   '/_app/settings/team': typeof AppSettingsTeamRoute
+  '/room/$roomId/playback': typeof RoomRoomIdPlaybackRoute
   '/room/$roomId/summary': typeof RoomRoomIdSummaryRoute
   '/_app/assessments/': typeof AppAssessmentsIndexRoute
   '/_app/candidates/': typeof AppCandidatesIndexRoute
@@ -340,6 +349,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/settings/billing'
     | '/settings/team'
+    | '/room/$roomId/playback'
     | '/room/$roomId/summary'
     | '/assessments'
     | '/candidates'
@@ -372,6 +382,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/settings/billing'
     | '/settings/team'
+    | '/room/$roomId/playback'
     | '/room/$roomId/summary'
     | '/assessments'
     | '/candidates'
@@ -407,6 +418,7 @@ export interface FileRouteTypes {
     | '/_app/settings/api-keys'
     | '/_app/settings/billing'
     | '/_app/settings/team'
+    | '/room/$roomId/playback'
     | '/room/$roomId/summary'
     | '/_app/assessments/'
     | '/_app/candidates/'
@@ -433,6 +445,7 @@ export interface RootRouteChildren {
   authRegisterRoute: typeof authRegisterRoute
   AcceptInvitationInvIdRoute: typeof AcceptInvitationInvIdRoute
   TakeSubIdRoute: typeof TakeSubIdRouteWithChildren
+  RoomRoomIdPlaybackRoute: typeof RoomRoomIdPlaybackRoute
   RoomRoomIdSummaryRoute: typeof RoomRoomIdSummaryRoute
   RoomRoomIdIndexRoute: typeof RoomRoomIdIndexRoute
 }
@@ -563,6 +576,13 @@ declare module '@tanstack/react-router' {
       path: '/room/$roomId/summary'
       fullPath: '/room/$roomId/summary'
       preLoaderRoute: typeof RoomRoomIdSummaryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/room/$roomId/playback': {
+      id: '/room/$roomId/playback'
+      path: '/room/$roomId/playback'
+      fullPath: '/room/$roomId/playback'
+      preLoaderRoute: typeof RoomRoomIdPlaybackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/settings/team': {
@@ -765,6 +785,7 @@ const rootRouteChildren: RootRouteChildren = {
   authRegisterRoute: authRegisterRoute,
   AcceptInvitationInvIdRoute: AcceptInvitationInvIdRoute,
   TakeSubIdRoute: TakeSubIdRouteWithChildren,
+  RoomRoomIdPlaybackRoute: RoomRoomIdPlaybackRoute,
   RoomRoomIdSummaryRoute: RoomRoomIdSummaryRoute,
   RoomRoomIdIndexRoute: RoomRoomIdIndexRoute,
 }

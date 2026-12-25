@@ -150,24 +150,28 @@ Phases 0 to 1b are feature work even though users don't see them. Doing them dur
 
 ## Phase 2: Interview player
 
-Starts after the customer conversations. Use them to settle what the first screen shows.
-
 **API:**
 
-- `GET /recordings/:id`: the row, `streams` and `index.json`, after checking the recording belongs to the caller's org.
-- `GET /recordings/:id/streams/:stream/segments/:seq`: streams the segment from R2, `Cache-Control: private, immutable`.
-- `GET /rooms/:id/recording`: finds the room's recording by `room_id`.
+- `GET /rooms/recorded`: ids of the org's rooms that can be played back, for the interviews list.
+- `GET /rooms/:id/recording`: the recording's status, `streams` and `index.json`, or null for a room that was never recorded.
+- `GET /recordings/:id/streams/:stream/segments/:seq`: one segment, after checking the recording belongs to the caller's org.
 
-**Core:** the reader (`stateAt(stream, t)`, marker merge, segment cache, prefetch).
+**Replay, `apps/web/src/lib/recording/`** (no React):
 
-**Web, new `apps/web/src/components/recording/`:**
+- `segments.ts` downloads the whole recording up front. An hour is a few hundred KB, and having all of it makes every jump instant.
+- `timeline.ts` maps real time to the player's timeline, with long pauses cut to a second. Rooms are often opened hours before the interview.
+- `player.ts` is the clock: play, seek, speed, skipping pauses. Phase 3 uses it as is.
+- `roomReplay.ts` rebuilds the room at any moment and tracks who just typed what.
 
-- `usePlayer` (clock, seek, speed, idle compression, work sessions).
-- `CodeView`: the read-only `CodeEditor`, a file tree built from the `fs` map, and a highlight on text added since the last frame.
-- `MarkerTimeline`: runs, AI prompts, joins and leaves, idle gaps.
-- `InterviewLayout`, mounted as a "Playback" section in `room/summary/InterviewerView.tsx`.
-- Empty state for rooms from before recording started: "Recording started on {date}. Earlier interviews have no playback."
-- PostHog events: playback opened, play, seek, speed, marker jump. These tell us what gets used before building more.
+**Web, `apps/web/src/components/recording/`**, on its own page at `/room/:id/playback`:
+
+- `PlaybackControls`, `PlaybackTimeline`, `MomentList` and `PlaybackEditor` know nothing about interviews, so phase 3 reuses them.
+- `RoomPlayer` and `RoomPanels` are the interview layout: files, code, output, AI chat, instructions, whiteboard.
+- Opened from the interviews list and from a finished room.
+- Messages for interviews that weren't recorded, are still being prepared, failed, or have parts missing.
+- PostHog events: `recording_opened`, `recording_played`, `recording_speed_changed`, `recording_moment_jumped`. These tell us what gets used before building more.
+
+Not in the recording: the live preview (React, Vue, Svelte) and the terminal.
 
 **Exit criteria:**
 
