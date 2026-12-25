@@ -20,6 +20,7 @@ import { handleMcpSSE, handleMcpStreamable } from '@/mcp/handler';
 import { apiKeyMiddleware } from '@/middleware/apiKey.middleware';
 import { authMiddleware } from '@/middleware/auth.middleware';
 import { RoomServer as PartyServer } from '@/partykit/room.do';
+import { RecordingFinalizeWorkflow } from '@/recording/finalize';
 import { apiKeyRouter } from '@/routes/apiKey.routes';
 import { billingRouter } from '@/routes/billing.routes';
 import { templateRouter } from '@/routes/template.routes';
@@ -245,7 +246,13 @@ const InstrumentedPrivateRoomServer = Sentry.instrumentDurableObjectWithSentry(
   PrivateRoomServer
 ) as typeof PrivateRoomServer;
 
+const InstrumentedRecordingFinalizeWorkflow = Sentry.instrumentWorkflowWithSentry(
+  getSentryOptions,
+  RecordingFinalizeWorkflow
+);
+
 export {
+  InstrumentedRecordingFinalizeWorkflow as RecordingFinalizeWorkflow,
   Sandbox,
   CoderScreenMcp,
   InstrumentedPartyServer as PartyServer,

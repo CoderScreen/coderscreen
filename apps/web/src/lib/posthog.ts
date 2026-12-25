@@ -22,11 +22,11 @@ export function initPostHog() {
     // Session replay.
     disable_session_recording: false,
     session_recording: {
-      // Mask user-entered text by default so we don't record sensitive input
-      // (candidate code, credentials, etc.). Loosen per-element with
-      // `ph-no-mask` if you want specific fields recorded verbatim.
+      // Never record what people write. Editors and terminals are ordinary page
+      // text to the recorder, not inputs, so they have to be named here. Add
+      // `data-ph-mask` to anything else that shows a candidate's work.
       maskAllInputs: true,
-      maskTextSelector: '[data-ph-mask]',
+      maskTextSelector: '[data-ph-mask], .cm-editor, .xterm, .ProseMirror, pre',
     },
   });
 }

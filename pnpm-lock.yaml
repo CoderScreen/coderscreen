@@ -37,6 +37,9 @@ importers:
       '@coderscreen/email':
         specifier: workspace:^
         version: link:../../packages/email
+      '@coderscreen/recording':
+        specifier: workspace:^
+        version: link:../../packages/recording
       '@daytonaio/sdk':
         specifier: 0.21.1
         version: 0.21.1(typescript@5.8.3)

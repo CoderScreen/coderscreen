@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { runCanaries } from '@/canary';
+import { useDb } from '@/db/client';
 import type { AppContext } from '@/index';
 import { reportError } from '@/lib/report';
+import { sweepRecordings } from '@/recording/sweep';
 import { appFactoryMiddleware } from '@/services/AppFactory';
 import { AssessmentSubmissionService } from '@/services/AssessmentSubmission.service';
 
@@ -27,6 +29,14 @@ const jobsApp = new Hono<AppContext>()
       return ctx.body(null, 500);
     }
     return ctx.body(null, 204);
+  })
+  .post('/sweep-recordings', async (ctx) => {
+    try {
+      return ctx.json(await sweepRecordings(ctx.env, useDb(ctx)));
+    } catch (err) {
+      reportError(err, { tags: { feature: 'cron', job: 'sweep-recordings' } });
+      return ctx.body(null, 500);
+    }
   })
   .post('/canaries', async (ctx) => {
     const failed = await runCanaries(ctx);
@@ -63,6 +73,7 @@ const call = (path: string, env: Env, ctx: ExecutionContext, body?: unknown) =>
 
 // Must match the crons in wrangler.jsonc.
 export const CANARY_CRON = '*/30 * * * *';
+export const SWEEP_RECORDINGS_CRON = '0 4 * * *';
 
 /** Runs the production checks; returns the names of the ones that failed. */
 export async function runCanaryChecks(env: Env, ctx: ExecutionContext): Promise<string[]> {
@@ -73,6 +84,10 @@ export async function runCanaryChecks(env: Env, ctx: ExecutionContext): Promise<
 export async function runScheduled(cron: string, env: Env, ctx: ExecutionContext) {
   if (cron === CANARY_CRON) {
     await runCanaryChecks(env, ctx);
+    return;
+  }
+  if (cron === SWEEP_RECORDINGS_CRON) {
+    await call('/sweep-recordings', env, ctx);
     return;
   }
   await call('/expire-assessments', env, ctx);

@@ -171,7 +171,7 @@ export const AiChatView = ({ role }: AiChatViewProps) => {
             message.success ? '' : 'border-red-200 text-red-900 bg-red-50'
           )}
         >
-          <div className='text-sm'>
+          <div className='text-sm' data-ph-mask>
             <Markdown message={message} />
           </div>
         </div>

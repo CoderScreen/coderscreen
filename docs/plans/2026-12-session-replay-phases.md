@@ -75,44 +75,32 @@ Storage interfaces (`PendingStore`, sinks) live with their implementations in ph
 
 ## Phase 1a: Interview capture
 
-Every room records to R2. The only visible change is the notice.
+Every room records to R2. Candidates agree to it when they join; nobody can watch a recording yet.
 
-**Core:**
+**`apps/api/src/recording/`:**
 
-- `yjs-doc@1` kind: state is a `Y.Doc`, records are V2 updates, and `finalHash` hashes `Y.encodeStateAsUpdateV2` of a doc rebuilt from the replay (compare documents, not bytes, if the encoding turns out not to be stable).
-- `RecordingWriter`: batching, rollover at 5 min or 256 KB, snapshot at rollover, idempotent flush, `ingest()`.
+- `recorder.ts` (`LiveRecorder`): runs inside the room's Durable Object. Buffers records for 1 s, writes them to the object's SQLite, and rolls a segment to R2 at 5 min or 256 KB. The rows a segment covers are stored before the upload, so a crash halfway writes the same segment again. Errors are reported and never reach the interview.
+- `objects.ts`: a recording's files in R2. Writing a segment twice is safe, because it's rebuilt from the same records, so there's no conditional put.
+- `finalize.ts` (`RecordingFinalizeWorkflow`): replays every stream from R2, compares the result with the room's document at the last record, runs the analyzers, writes `index.json`, and marks the recording `ready` or `incomplete`. Its instance id is the recording id plus the run number, since a recording can be finished more than once.
+- `analyzers.ts`: who took part, code runs, AI prompts, and how much each person typed.
+- `sweep.ts`: daily. Deletes R2 files whose recording row is gone, and restarts finalizes that got stuck. Deleting a room deletes its files right away, so there's no separate delete Workflow.
 
-**API, new `apps/api/src/recording/`:**
+**Room wiring (`room.do.ts`):**
 
-- `ports/doSqlite.ts`: `PendingStore` on `ctx.storage.sql` (`rec_pending`, no secondary index).
-- `ports/r2.ts`: sink and source, `put` with `onlyIf: { etagDoesNotMatch: '*' }`. Include a test that a second put returns `null`.
-- `workflows/finalize.ts` (`RecordingFinalize`):
-  - Load the segments and replay them.
-  - Verify against the room's current state (the DO's `encodeState()` RPC already exists).
-  - Run the `activity@1` and `ai@1` analyzers.
-  - Write `index.json` and mark the recording `ready` or `incomplete`.
-  - The recording id is the instance id.
-- `workflows/delete.ts` (`RecordingDelete`): list and delete in batches of 1,000, one step per batch, then delete the rows.
-- `wrangler.jsonc`: the `workflows` bindings for both environments.
+- Two streams: `doc` (every Yjs update, AI streaming included) and `events` (joins and leaves). Edits are credited to the person behind the connection, which is kept on the connection so it survives hibernation.
+- The recorder flushes before the document is saved, so the saved document never has a change the recording is missing.
+- A recording is finished when the interview ends, or once everyone has been gone for 2 hours. If people come back, it carries on and is finished again.
+- Export retries and the 2-hour check share the room's single alarm. `onAlarm` runs both and sets it again if the time hasn't come.
 
-**Room wiring (`room.do.ts`, `internal/AI.service.ts`, `internal/docStore.ts`):**
+**Consent:**
 
-- Share the single alarm between export retries and the 2-hour idle check: `onAlarm` checks both conditions and re-arms if either is still waiting. Never overwrite an earlier alarm when scheduling.
-- In `onLoad`: create or reopen the recording for this room, attach the `update` listener, and map `origin` to an actor through awareness.
-- Record every update, AI streaming included. Yjs updates depend on earlier ones, so skipping the streaming updates would leave the replay unable to apply any later server edits. They repeat the growing answer, so gzip shrinks them well. AI prompts become timeline markers by watching `ai_chat_messages` during replay.
-- A 1 s flush timer, plus flush on wake in `onLoad` and `onAlarm`.
-- Finalize on `handleStatusUpdate('completed')`, and when the last connection has been gone for 2 hours.
-- Deleting a room starts `RecordingDelete` for its R2 prefix; the row cascades.
+- `GuestStartView` says that joining means agreeing to be recorded, with a link to the privacy policy. It's asked once per room: returning guests now see the join screen for each new interview, with their name filled in.
+- `RoomFooter` tells everyone in the room until the interview ends. Signed-in people skip the join screen, so it's the only place they're told.
+- Privacy policy at coderscreen.com/privacy, linked from the site footer.
 
-**Candidate notice** (ships in this PR, so it's live exactly when recording is): "This session is recorded, including code edits, so the hiring team can review it."
+**Canary:** `canary/room.ts` ends its interview and checks that the recording becomes `ready`.
 
-- `GuestStartView`, under the join button.
-- `RoomFooter`, until the interview ends. Returning guests and signed-in candidates skip the join screen, so without this they'd never see it.
-- Before shipping: get the wording checked, decide whether a notice is enough or candidates must agree, and add a line to the privacy policy (the marketing app has no policy page today).
-
-**Canary:** `canary/room.ts` checks that its room's recording reaches `ready` and replays to the document's state.
-
-**Monitoring:** Sentry errors (fingerprinted) for a failed R2 write after retries, `incomplete` with the reason, and a failed Workflow.
+**Monitoring:** Sentry errors for failed starts, uploads and finalizes, and a warning for each `incomplete` recording.
 
 **Exit criteria (one week in production):**
 
@@ -197,7 +185,7 @@ Starts after the customer conversations. Use them to settle what the first scree
 - **Share links**: a `recording_shares` row (token, expiry, created by, revoked at), a public read-only page that only shows the recording, and revoking from the room or submission page.
 - **Retention**:
   - a per-org setting, default 12 months (open question 2), with `expires_at` set at finalize
-  - a daily cron that starts `RecordingDelete` for expired recordings and runs the orphan sweep
+  - the daily sweep also deletes expired recordings
 - **Per-plan retention**, if we decide to gate it (open question 1), in `BillingPlanCard` and the billing limits.
 - Re-check every marketing and pricing claim about recording against what shipped: the landing page, `comparisonConfig.ts`, `/live-interviews`, `BillingPlanCard`.
 

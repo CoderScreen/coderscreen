@@ -210,6 +210,15 @@ export const MarketingFooter: React.FC = () => {
             </ul>
           </div>
         </div>
+
+        <div className='mt-12 border-t pt-6'>
+          <a
+            href='/privacy'
+            className='text-sm text-gray-600 hover:text-gray-950 transition-colors'
+          >
+            Privacy policy
+          </a>
+        </div>
       </div>
     </footer>
   );

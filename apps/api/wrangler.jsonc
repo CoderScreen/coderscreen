@@ -22,8 +22,9 @@
 	// Expires assessment attempts that ran out of time and emails the team.
 	"triggers": {
 		// Every 10 minutes: expire attempts and re-queue grading. Every 30: the
-		// production checks in src/canary (CANARY_CRON in src/jobs.ts).
-		"crons": ["*/10 * * * *", "*/30 * * * *"],
+		// production checks in src/canary (CANARY_CRON in src/jobs.ts). Daily:
+		// delete the files of recordings that are gone (SWEEP_RECORDINGS_CRON).
+		"crons": ["*/10 * * * *", "*/30 * * * *", "0 4 * * *"],
 	},
 	// Grades each finished attempt's latest code (see src/jobs.ts).
 	"queues": {
@@ -85,6 +86,14 @@
 			},
 		],
 	},
+	"workflows": [
+		{
+			// Checks a finished recording and gets it ready to watch (src/recording).
+			"name": "coderscreen-recording-finalize",
+			"binding": "RECORDING_FINALIZE",
+			"class_name": "RecordingFinalizeWorkflow",
+		},
+	],
 	"ratelimits": [
 		{
 			// Per-API-key rate limit for the public /v1 API (and the MCP server,
@@ -160,6 +169,14 @@
 				"PREVIEW_HOSTNAME": "staging-api.coderscreen.com",
 				"SENTRY_DSN": "https://1d20b5b852150ec8e49ef047d7e08df2@o4510473855959040.ingest.us.sentry.io/4511725501743104",
 			},
+			"workflows": [
+				{
+					// Checks a finished recording and gets it ready to watch (src/recording).
+					"name": "coderscreen-recording-finalize-staging",
+					"binding": "RECORDING_FINALIZE",
+					"class_name": "RecordingFinalizeWorkflow",
+				},
+			],
 			"r2_buckets": [
 				{
 					"binding": "ASSETS_BUCKET",

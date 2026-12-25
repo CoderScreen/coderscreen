@@ -1,4 +1,5 @@
 import { generateId, Id } from '@coderscreen/common/id';
+import { recordingTable } from '@coderscreen/db/recording.db';
 import { RoomEntity, roomTable } from '@coderscreen/db/room.db';
 import { and, desc, eq } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -10,6 +11,7 @@ import { AppContext } from '@/index';
 import { reportOnFailure } from '@/lib/report';
 import { getSession } from '@/lib/session';
 import { ChatMessage, User } from '@/partykit/internal/AI.service';
+import { RecordingObjects } from '@/recording/objects';
 import { PublicRoomSchema } from '@/schema/room.zod';
 import { UsageService } from '@/services/billing/Usage.service';
 
@@ -122,6 +124,12 @@ export class RoomService {
   async deleteRoom(id: Id<'room'>) {
     const { orgId } = getSession(this.ctx);
 
+    // Its row goes with the room, but the files in R2 have to be deleted here.
+    const [recording] = await this.db
+      .select({ id: recordingTable.id })
+      .from(recordingTable)
+      .where(and(eq(recordingTable.roomId, id), eq(recordingTable.organizationId, orgId)));
+
     // One transaction so the refund only lands if the delete does. The delete
     // returns the room to exactly one caller, so it can't be refunded twice.
     const deletedRoom = await this.db.transaction(async (tx) => {
@@ -160,6 +168,14 @@ export class RoomService {
         if (result.status === 'rejected') {
           console.error(`Failed to purge room ${id} storage:`, result.reason);
         }
+      }
+
+      // The daily sweep deletes whatever this misses.
+      if (recording) {
+        const objects = new RecordingObjects(env.RECORDINGS_BUCKET, orgId, recording.id);
+        this.ctx.executionCtx.waitUntil(
+          reportOnFailure(objects.deleteAll(), { tags: { feature: 'recording', step: 'delete' } })
+        );
       }
     }
 

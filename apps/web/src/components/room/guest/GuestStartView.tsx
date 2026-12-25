@@ -16,11 +16,15 @@ import {
 } from '@remixicon/react';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
+import type { Guest } from '@/lib/guest';
+import { siteConfig } from '@/lib/siteConfig';
 import { formatSlug } from '@/lib/slug';
 import { cn } from '@/lib/utils';
 import { usePublicRoom } from '@/query/publicRoom.query';
 
 interface GuestStartViewProps {
+  /** Who joined last time in this browser, to fill in the form. */
+  guest: Guest | null;
   onJoinAsGuest: (name: string, email: string) => void;
   isLoading?: boolean;
 }
@@ -66,9 +70,13 @@ const getStatusInfo = (status: string) => {
   }
 };
 
-export const GuestStartView = ({ onJoinAsGuest, isLoading = false }: GuestStartViewProps) => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+export const GuestStartView = ({
+  guest,
+  onJoinAsGuest,
+  isLoading = false,
+}: GuestStartViewProps) => {
+  const [name, setName] = useState(guest?.name ?? '');
+  const [email, setEmail] = useState(guest?.email ?? '');
   const { publicRoom, isLoading: isRoomLoading } = usePublicRoom();
 
   const handleJoinAsGuest = () => {
@@ -146,6 +154,23 @@ export const GuestStartView = ({ onJoinAsGuest, isLoading = false }: GuestStartV
                   disabled={!statusInfo?.canJoin}
                 />
               </div>
+
+              {statusInfo?.canJoin && (
+                <p className='text-sm text-gray-500'>
+                  By joining, you agree to this session being recorded so the hiring team can review
+                  it. That covers your code, code runs, whiteboard and AI chat, but not audio or
+                  video. See our{' '}
+                  <a
+                    href={siteConfig.externalRoutes.privacyPolicy}
+                    target='_blank'
+                    rel='noreferrer'
+                    className='underline hover:text-gray-900'
+                  >
+                    privacy policy
+                  </a>
+                  .
+                </p>
+              )}
 
               {/* Join as Guest Button */}
               <Button
