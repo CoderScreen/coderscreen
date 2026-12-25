@@ -122,6 +122,12 @@
 			"binding": "ASSETS_BUCKET",
 			"bucket_name": "coderscreen-assets",
 		},
+		{
+			// Session recording segments (packages/recording). The bucket and its
+			// 3-year expiry rule are defined in infra/r2.tf.
+			"binding": "RECORDINGS_BUCKET",
+			"bucket_name": "coderscreen-recordings",
+		},
 	],
 	"hyperdrive": [
 	  { "binding": "HYPERDRIVE", "id": "c205221f01db4e28bcc6ba8c2a1798a2" },
@@ -158,6 +164,10 @@
 				{
 					"binding": "ASSETS_BUCKET",
 					"bucket_name": "coderscreen-assets-staging",
+				},
+				{
+					"binding": "RECORDINGS_BUCKET",
+					"bucket_name": "coderscreen-recordings-staging",
 				},
 			],
 		},

@@ -7,19 +7,18 @@ Design: [2026-12-session-recording.md](./2026-12-session-recording.md). This doc
 ## How the work is split
 
 - **Each phase is one PR** (two at most) that can ship and be rolled back on its own.
-- **Capture before the player.** Phases 0 to 1c record and verify but show nothing. Recording can't be added to past sessions, so it should start early. The player waits for what the customer conversations (until 2026-12-30) say reviewers want.
+- **Capture before the player.** Phases 0 to 1b record and verify but show nothing. Recording can't be added to past sessions, so it should start early. The player waits for what the customer conversations (until 2026-12-30) say reviewers want.
 - **Every phase has exit criteria measured in production**, not "merged". The next phase starts when they hold.
-- **One switch for capture**: `RECORDING_ORG_IDS` (comma-separated org ids, or `*`) per environment in `wrangler.jsonc`. Producers check it once when a recording would start. Turning it off stops new recordings and leaves stored ones readable.
+- **Every org is recorded.** There's no per-org switch: once a capture phase ships, it applies to everyone. Rolling a phase back means reverting its PR; recordings already stored stay readable.
 
 ## Overview
 
 | Phase | What | Users see | Effort (focused days) | At ~5 h/week |
 | --- | --- | --- | --- | --- |
 | Fix | Durable Objects remove their alarm when wiped | No | Done | |
-| 0 | Foundations: core package, tables, bucket, notice | Notice only | 1.5 | ~2 weeks |
-| 1a | Interview capture | No | 2 | ~3 weeks |
-| 1b | Assessment capture | No | 1.5 | ~2 weeks |
-| 1c | Capture on for everyone | No | 0.25 + 2 weeks watching | |
+| 0 | Foundations: core package, table, buckets | No | 1.5 | ~2 weeks |
+| 1a | Interview capture | Notice only | 2 | ~3 weeks |
+| 1b | Assessment capture | Notice only | 1.5 | ~2 weeks |
 | 2 | Interview player | Yes | 3 | ~5 weeks |
 | 3 | Assessment player, summary in submission lists | Yes | 2 | ~3 weeks |
 | 4 | Sharing links, retention | Yes | 2 | ~3 weeks |
@@ -27,7 +26,7 @@ Design: [2026-12-session-recording.md](./2026-12-session-recording.md). This doc
 
 ```
 Fix ─► 0 ─┬─► 1a ─┐
-          └─► 1b ─┴─► 1c ─► 2 ─► 3 ─► 4 ─► 5+
+          └─► 1b ─┴─► 2 ─► 3 ─► 4 ─► 5+
 ```
 
 1a and 1b only share phase 0, so they can be built in either order.
@@ -39,48 +38,44 @@ Done in this branch.
 - `wipeStorage(storage)` in `apps/api/src/partykit/internal/docStore.ts` calls `deleteAlarm()` then `deleteAll()`.
 - Used in `RoomServer` and `PrivateRoomServer`, both in `purge()` and in the `onLoad` path for a deleted room.
 - Why: at our compatibility date (2025-06-01), `deleteAll()` leaves the alarm in place, so a pending export retry woke a deleted room's object, and `onLoad` threw "Room not found". Recording adds a second alarm user (`recordingIdle`), so this had to be right first.
-- Test: `apps/api/test/wipeStorage.spec.ts`.
 
 ## Phase 0: Foundations
 
 Nothing records yet. Everything after this builds on it.
 
-**Core package `packages/recording`** (plain TypeScript, no Cloudflare, database or React imports):
+**Core package `packages/recording`** (plain TypeScript, no Cloudflare, database or React imports; source exports like `packages/common`):
 
-- `format`: segment framing with lib0 (already a Yjs dependency), gzip through `CompressionStream`, `formatVersion = 1`.
-- `model`: `Recording`, `StreamMeta`, `Actor` (`human | agent | system`), `Record`, `Marker`, `Trust` (`server | client | self_reported`).
-- `ports`: the `PendingStore`, `SegmentSink` and `SegmentSource` interfaces, plus in-memory versions for tests.
-- `kinds`: the `StreamKind` interface, the registry, and `events@1`.
-- `analyzers`: the `Analyzer` interface and registry, no analyzers yet.
-- `testing`: the contract suites every kind, `PendingStore` and sink must pass (see the design doc's "Testing").
-- Package exports follow `packages/common` (source exports, no build step).
+- `format`: record blocks and segments, framed with lib0 (already a Yjs dependency), gzipped with `CompressionStream`, `formatVersion = 1`. A newer format raises `UnsupportedFormatError` so readers skip it.
+- `model`: `Actor` (`human | agent | system`), `RecordEntry`, `SegmentData`, `StreamMeta`, `Marker`, `RecordingIndex`, `Trust` (`server | client | self_reported`).
+- `kinds`: the `StreamKind` interface and registry, with three kinds: `events@1` (plus the shared event vocabulary and plain-words labels), `yjs-doc@1` (fingerprint = Yjs snapshot of state vector and delete set) and `editor-texts@1` (with `diffText`).
+- `segments`: `buildSegment` / `buildSegments`. The state after a segment is rebuilt by replay, never read from a live object, so a crashed rollover can always be redone.
+- `replay`: `replayStream` checks every segment boundary against the next snapshot. Damage (missing or corrupt segments, records that can't be applied, lost Yjs updates) is reported as an issue and replay carries on. `StreamCursor` is for the player: seek forwards or backwards with at most one segment of replay. A seek returns `ok`, `gap` (nothing readable at that time, so show a gap) or `superseded` (a newer seek started).
+- `analyzers`: the `Analyzer` interface, `analyzeRecording` (one replay feeding every analyzer, building the timeline index) and `computeSessions`.
+- `keys`: R2 key layout, org id first.
+- Tests: a contract suite every kind must pass (round-trips, segmented replay equals direct replay, seeking at and around boundaries, missing segments reported), run against all three kinds. It includes a two-person Yjs session where the replay must match the server's document exactly.
+
+Storage interfaces (`PendingStore`, sinks) live with their implementations in phase 1 instead of as abstract ports here.
 
 **Database** (drizzle migration `0005_recordings.sql`; migrate prod before merging, per the migrations process):
 
 - `recording: 'rec'` in `Entities` (`packages/common/src/id.ts`).
-- `packages/db/src/recording.db.ts`: `recordings`, `recording_links`, `recording_batches`, as specified in the design doc.
+- `packages/db/src/recording.db.ts`: `recordings` only. Its owner is a unique foreign key (`room_id` or `assessment_submission_id`, exactly one set), so two requests starting it at once get the same row. All new tables; nothing existing changes. Each later phase adds its own tables: `recording_batches` in 1b, `recording_shares` and `recording_settings` in 4.
 
 **Infrastructure:**
 
-- R2 buckets `coderscreen-recordings` and `coderscreen-recordings-staging`, bound as `RECORDINGS_BUCKET`. A lifecycle rule on `recordings/` deletes objects after 3 years (the backstop).
-- `RECORDING_ORG_IDS` var, empty in both environments.
-
-**Candidate notice:**
-
-- `GuestStartView` and `AssessmentStartView`: "This session is recorded, including edits and when you leave the tab, so the hiring team can review it."
-- One line in the privacy policy (marketing site).
+- R2 buckets `coderscreen-recordings` and `coderscreen-recordings-staging`, bound as `RECORDINGS_BUCKET`, defined in Terraform (`infra/r2.tf`) with a lifecycle rule that deletes `recordings/` objects after 3 years (the backstop). `pnpm infra:apply` must run before the PR merges, or the deploy fails on a missing bucket.
+- The existing `coderscreen-assets` bucket is imported into Terraform too, and `coderscreen-assets-staging` (bound in the staging config but never created) is created.
 
 **Exit criteria:**
 
-- The contract suites pass for `events@1` and the in-memory ports.
-- The migration is applied in prod, and the bucket and lifecycle rule exist in both environments.
-- The notice is live.
+- The core tests pass, and the package typechecks.
+- The migration is applied in prod, and the buckets and lifecycle rule exist in both environments.
 
-**Rollback:** nothing reads the new tables or bucket, so there's nothing to roll back.
+**Rollback:** revert the PR. Nothing reads the new tables or bucket yet.
 
 ## Phase 1a: Interview capture
 
-Rooms record to R2 for orgs in `RECORDING_ORG_IDS`. Nobody sees anything.
+Every room records to R2. The only visible change is the notice.
 
 **Core:**
 
@@ -91,7 +86,6 @@ Rooms record to R2 for orgs in `RECORDING_ORG_IDS`. Nobody sees anything.
 
 - `ports/doSqlite.ts`: `PendingStore` on `ctx.storage.sql` (`rec_pending`, no secondary index).
 - `ports/r2.ts`: sink and source, `put` with `onlyIf: { etagDoesNotMatch: '*' }`. Include a test that a second put returns `null`.
-- `links.ts`: `deleteForSubject`, the per-subject resolvers (`room` → org member), and `exists` checks for the sweep.
 - `workflows/finalize.ts` (`RecordingFinalize`):
   - Load the segments and replay them.
   - Verify against the room's current state (the DO's `encodeState()` RPC already exists).
@@ -103,72 +97,64 @@ Rooms record to R2 for orgs in `RECORDING_ORG_IDS`. Nobody sees anything.
 
 **Room wiring (`room.do.ts`, `internal/AI.service.ts`, `internal/docStore.ts`):**
 
-- An `Alarms` helper with named deadlines. Move `DocStore.scheduleExportRetry` onto it and add `recordingIdle`. Only call `setAlarm` when the earliest deadline changes.
-- In `onLoad`, if the org is in `RECORDING_ORG_IDS`: create or reopen the recording (with links `room` and `candidate` where known), attach the `update` listener, and map `origin` to an actor through awareness.
-- `updateStreamingMessage` runs in a transaction with origin `'ai-stream'`, and the recorder skips that origin. Record `ai_prompt` and `ai_answer` events.
+- Share the single alarm between export retries and the 2-hour idle check: `onAlarm` checks both conditions and re-arms if either is still waiting. Never overwrite an earlier alarm when scheduling.
+- In `onLoad`: create or reopen the recording for this room, attach the `update` listener, and map `origin` to an actor through awareness.
+- Record every update, AI streaming included. Yjs updates depend on earlier ones, so skipping the streaming updates would leave the replay unable to apply any later server edits. They repeat the growing answer, so gzip shrinks them well. AI prompts become timeline markers by watching `ai_chat_messages` during replay.
 - A 1 s flush timer, plus flush on wake in `onLoad` and `onAlarm`.
 - Finalize on `handleStatusUpdate('completed')`, and when the last connection has been gone for 2 hours.
-- `purge()` calls `deleteForSubject('room', id)`.
+- Deleting a room starts `RecordingDelete` for its R2 prefix; the row cascades.
+
+**Candidate notice** (ships in this PR, so it's live exactly when recording is): "This session is recorded, including code edits, so the hiring team can review it."
+
+- `GuestStartView`, under the join button.
+- `RoomFooter`, until the interview ends. Returning guests and signed-in candidates skip the join screen, so without this they'd never see it.
+- Before shipping: get the wording checked, decide whether a notice is enough or candidates must agree, and add a line to the privacy policy (the marketing app has no policy page today).
 
 **Canary:** `canary/room.ts` checks that its room's recording reaches `ready` and replays to the document's state.
 
 **Monitoring:** Sentry errors (fingerprinted) for a failed R2 write after retries, `incomplete` with the reason, and a failed Workflow.
 
-**Exit criteria (one week on our own org and the canary):**
+**Exit criteria (one week in production):**
 
 - Every finalized recording is `ready`, or `incomplete` with an understood cause that is then fixed.
 - DO rows written per room-hour are within 2x of the estimate (~3,000), checked in the Cloudflare dashboard.
 - The room's websocket message handling isn't measurably slower (spot-check Sentry traces for `webSocketMessage`).
 - No new Sentry issues from rooms.
 
-**Rollback:** remove the org from `RECORDING_ORG_IDS`. Stored recordings stay.
+**Rollback:** revert the PR. Stored recordings stay.
 
 ## Phase 1b: Assessment capture
 
-Assessment attempts record for orgs in `RECORDING_ORG_IDS`.
+Every assessment attempt records.
 
-**Core:** the `editor-texts@1` kind (CodeMirror `ChangeSet` JSON and full-text records, state per question and language, `finalHash` per question).
+**Core:** the `editor-texts@1` kind (already in phase 0): whole-text `set` records and single-range `edit` records, state per question and language. The browser records at `setCode` with a prefix/suffix diff, so the code editor, the written-answer textarea and "reset to starter" are all handled the same way, with no CodeMirror in the core.
 
 **API:**
 
-- `recording/tokens.ts`: HMAC-signed stream tokens (`recordingId`, `stream`, `kind`, `trust`, `exp`), with a new secret `RECORDING_TOKEN_SECRET`.
-- `POST /recordings/:id/streams/:stream/batches`: check the token, check the batch decodes as the token's kind, stamp the trust level, and append to `recording_batches` through the Postgres `PendingStore` (`ports/postgres.ts`).
-- `candidateAssessment.routes.ts`:
-  - `/take/start` creates the recording (links `assessmentSubmission` and `candidate`) and returns a token.
-  - `/take/save` accepts an optional `recording` batch and calls `ingest()`, so there's no extra request.
-  - `/take/run` writes a server `run` event.
-  - `/take/submit` and the `expire-assessments` cron job start `RecordingFinalize`.
-- Finalize for this kind builds segments from `recording_batches` (snapshot = starter code), verifies against `question_submissions.code`, runs the `pastes@1`, `focus@1` and `runs@1` analyzers, then deletes the batches.
+- `POST /assessments/:subId/take/recording`, authenticated with the candidate's submission token like every other `/take` route. It stamps `trust: client`, checks each record decodes as the stream's kind, creates the attempt's recording on first use and appends to `recording_batches`.
+- No separate stream tokens yet. Signed stream tokens come with the first producer outside our own pages (a CLI, an agent hook).
+- Server events written by the API (`trust: server`): `run` from `/take/run`, `submit_question` from `/take/submit-code`, `submit` from `/take/submit`. Practice runs aren't stored anywhere else.
+- Every way an attempt ends goes through `enqueueFinalGrading`, so that's where `RecordingFinalize` starts. It builds segments from the batches (one writer per tab, each kept in `seq` order, then merged by time), verifies the last edited buffer of each question against its saved draft code, runs the events and editor analyzers, then deletes the batches.
 
 **Web:**
 
-- `useSessionRecorder` in `TakeAssessmentContext`, attached to `CodeEditorPanel` through `EditorView.updateListener`, encoding records with `packages/recording`.
-- Written-answer textarea: full text at most once per second.
-- Events: `visibilitychange`, question switch, language switch, reset. A `writerId` per tab.
-- Batches go out with the existing debounced save. `beforeunload` uses `keepalive` with a 64 KB cap, and any overflow waits in `sessionStorage`.
+- `useSessionRecorder` in `TakeAssessmentContext`. It records at `setCode` as a prefix/suffix diff against the previous text, so typing, the written-answer textarea and "reset to starter" all become `edit` records; loading a buffer becomes a `set`.
+- Pastes come from the DOM `paste` event (size only). Also `visibilitychange` (blur and focus), question switch, language switch, reset. A `writerId` per tab.
+- Batches go out every few seconds on their own request, and before submit. `beforeunload` uses `keepalive` with a 64 KB cap, and any overflow waits in `sessionStorage` for the next load.
+
+**Candidate notice** (ships in this PR): a line in "How it works" on `AssessmentStartView`: "Your session is recorded, including your edits and when you leave this tab, so {organization name, or 'the hiring team'} can review how you worked."
 
 **Canary:** `canary/assessment.ts` checks the recording reaches `ready` and replays to the saved code.
 
-**Exit criteria (one week on our own org and the canary, plus a few real practice attempts):**
+**Exit criteria (one week in production):**
 
 - Every finalized recording is `ready`, or `incomplete` with an understood cause.
-- `/take/save` p95 latency is unchanged.
+- Candidate requests (`/take/save`, `/take/run`) are no slower.
 - No candidate-facing errors.
 
-**Rollback:** the flag. The recorder does nothing without a token.
+**Rollback:** revert the PR.
 
-## Phase 1c: Capture on for everyone
-
-- Before switching on: the candidate notice has been live since phase 0, and both canaries have been green for a week.
-- Set `RECORDING_ORG_IDS=*` in production.
-- Watch for two weeks:
-  - DO rows written and R2 bytes against the design doc's cost table
-  - The `incomplete` rate per kind
-  - Batch inserts in Postgres
-
-**Exit criteria:** cost within 2x of the estimate, `incomplete` below 1%, no new Sentry issues.
-
-Phases 0 to 1c are where the feature freeze matters. They add no visible feature, but they are feature work. Doing them during the freeze buys about four weeks of recordings that would otherwise be lost. Otherwise, start on 2026-12-30.
+Phases 0 to 1b are feature work even though users don't see them. Doing them during the freeze buys about four weeks of recordings that would otherwise be lost.
 
 ## Phase 2: Interview player
 
@@ -176,9 +162,9 @@ Starts after the customer conversations. Use them to settle what the first scree
 
 **API:**
 
-- `GET /recordings/:id`: the row, `streams` and `index.json`, after the link resolvers check access.
+- `GET /recordings/:id`: the row, `streams` and `index.json`, after checking the recording belongs to the caller's org.
 - `GET /recordings/:id/streams/:stream/segments/:seq`: streams the segment from R2, `Cache-Control: private, immutable`.
-- `GET /rooms/:id/recording`: finds the room's recording through `recording_links`.
+- `GET /rooms/:id/recording`: finds the room's recording by `room_id`.
 
 **Core:** the reader (`stateAt(stream, t)`, marker merge, segment cache, prefetch).
 
@@ -225,16 +211,16 @@ Each is a new kind, producer, view or analyzer, with no core change (see "What a
 | --- | --- | --- |
 | Terminal in playback | Reviewers ask "what did they run?" | `terminal@1`, tee in `publicRoom.routes.ts` `/terminal`, `TerminalView` |
 | Take-homes | The take-home product is a go | Artifacts repos, `git-commits@1`, push-event consumer, `TakeHomeLayout`, candidate links |
-| Candidate timeline | Teams want one place for a candidate | `CandidateLayout` over `recording_links` |
+| Candidate timeline | Teams want one place for a candidate | `CandidateLayout`, joining recordings through their owners |
 | AI session summary | Reviewers want a summary before watching | An analyzer step using AI Gateway |
 | Cross-org analytics | A question the Postgres `summary` can't answer | The finalize Workflow sends rows to Basin |
-| Whiteboard, interviewer notes | Someone asks | An extra stream, or a linked recording with its own access rule |
+| Whiteboard, interviewer notes | Someone asks | An extra stream with its own access rule |
 
 ## Decisions needed, and when
 
 | Decision | Needed before | Where it comes from |
 | --- | --- | --- |
-| Run phases 0 to 1c during the freeze, or wait for 2026-12-30 | Phase 0 | You |
+| Run phases 0 to 1b during the freeze, or wait for 2026-12-30 | Phase 0 | You (decided: start now) |
 | What reviewers look at first (code, AI use, pastes) | Phase 2 | Customer conversations |
 | Facts-only wording for integrity signals | Phase 3 | You |
 | Default retention, gating by plan | Phase 4 | Customer conversations, pricing |
