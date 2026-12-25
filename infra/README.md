@@ -1,7 +1,8 @@
 # infra
 
-Terraform for CoderScreen's long-lived Cloudflare resources: queues today, and
-over time R2 buckets, Hyperdrive, DNS and the like. Code deploys stay with
+Terraform for CoderScreen's long-lived Cloudflare resources: queues
+(`queues.tf`) and R2 buckets with their lifecycle rules (`r2.tf`), and over
+time Hyperdrive, DNS and the like. Code deploys stay with
 wrangler / Workers Builds; `apps/api/wrangler.jsonc` refers to these resources
 by name.
 
@@ -49,7 +50,7 @@ Terraform needs three credentials, all in the Infisical project `coderscreen-inf
 
 | Secret | What it is |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for the resources Terraform manages. Starts with `Account > Queues > Edit`; add permissions as more resources move in. |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for the resources Terraform manages: `Account > Queues > Edit` and `Account > Workers R2 Storage > Edit`. Add permissions as more resources move in. |
 | `AWS_ACCESS_KEY_ID` | R2 API token (Object Read & Write on `coderscreen-terraform-state` only), access key ID. |
 | `AWS_SECRET_ACCESS_KEY` | Same R2 token, secret access key. |
 
