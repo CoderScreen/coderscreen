@@ -292,6 +292,21 @@ describe('recording an assessment', () => {
       .insert(recordingBatchTable)
       .values({ ...emptyBatch((await b.recording()).id, 'big'), chars: 19_999_990 });
     expect((await b.openTab().send([b.set('x')])).status).toBe(409);
+    const c = await startAttempt();
+    const { id: cId } = await c.recording();
+    await db()
+      .insert(recordingBatchTable)
+      .values(
+        Array.from({ length: 5998 }, (_, seq) => ({
+          ...emptyBatch(cId, 'nearly'),
+          seq,
+        }))
+      );
+    const burst = await Promise.all(
+      Array.from({ length: 12 }, () => c.openTab().send([c.set('x')]))
+    );
+    expect(burst.filter((res) => res.status === 200)).toHaveLength(2);
+
     // What the server saw always gets in.
     await b.take.run.$post({
       ...b.args,

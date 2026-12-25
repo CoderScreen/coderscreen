@@ -61,7 +61,7 @@ const isOpen = (attempt: Attempt) => {
  * The attempt's recording while it still takes data. There is one if the
  * candidate agreed to it when they started.
  */
-const findOpenRecording = (db: PostgresJsDatabase, submissionId: Id<'assessmentSubmission'>) =>
+const openRecording = (db: PostgresJsDatabase, submissionId: Id<'assessmentSubmission'>) =>
   db
     .select({ id: recordingTable.id })
     .from(recordingTable)
@@ -73,8 +73,7 @@ const findOpenRecording = (db: PostgresJsDatabase, submissionId: Id<'assessmentS
         inArray(recordingTable.status, ['recording', 'finalizing']),
         isNull(recordingTable.finalizedAt)
       )
-    )
-    .then((rows) => rows[0]?.id);
+    );
 
 function parseRecord(stream: 'editor' | 'events', data: unknown): unknown {
   try {
@@ -106,34 +105,38 @@ export async function saveBatch(
     data: parseRecord(stream, data),
   }));
 
-  const recordingId = await findOpenRecording(db, submission.id);
-  if (!recordingId) return false;
-  const [stored] = await db
-    .select({ batches: count(), chars: sum(recordingBatchTable.chars).mapWith(Number) })
-    .from(recordingBatchTable)
-    .where(
-      and(
-        eq(recordingBatchTable.recordingId, recordingId),
-        notLike(recordingBatchTable.writerId, `${SERVER_WRITER}%`)
-      )
-    );
   const chars = JSON.stringify(parsed).length;
-  if (stored.batches >= MAX_BATCHES || (stored.chars ?? 0) + chars > MAX_CHARS) return false;
 
-  await db
-    .insert(recordingBatchTable)
-    .values({
-      recordingId,
-      writerId,
-      seq,
-      records: parsed,
-      firstMs: parsed[0].t,
-      chars,
-      sentMs: sentAt,
-      receivedMs,
-    })
-    .onConflictDoNothing();
-  return true;
+  return db.transaction(async (tx) => {
+    // Locked, so batches sent at the same moment can't all fit under the limit.
+    const [recording] = await openRecording(tx, submission.id).for('update');
+    if (!recording) return false;
+    const [stored] = await tx
+      .select({ batches: count(), chars: sum(recordingBatchTable.chars).mapWith(Number) })
+      .from(recordingBatchTable)
+      .where(
+        and(
+          eq(recordingBatchTable.recordingId, recording.id),
+          notLike(recordingBatchTable.writerId, `${SERVER_WRITER}%`)
+        )
+      );
+    if (stored.batches >= MAX_BATCHES || (stored.chars ?? 0) + chars > MAX_CHARS) return false;
+
+    await tx
+      .insert(recordingBatchTable)
+      .values({
+        recordingId: recording.id,
+        writerId,
+        seq,
+        records: parsed,
+        firstMs: parsed[0].t,
+        chars,
+        sentMs: sentAt,
+        receivedMs,
+      })
+      .onConflictDoNothing();
+    return true;
+  });
 }
 
 /**
@@ -150,13 +153,13 @@ export async function recordServerEvent(
     .select()
     .from(assessmentSubmissionTable)
     .where(eq(assessmentSubmissionTable.id, submissionId));
-  const recordingId = await findOpenRecording(db, submissionId);
-  if (!recordingId || !attempt || !isOpen(attempt)) return null;
+  const [recording] = await openRecording(db, submissionId);
+  if (!recording || !attempt || !isOpen(attempt)) return null;
   const now = Date.now();
   const [row] = await db
     .insert(recordingBatchTable)
     .values({
-      recordingId,
+      recordingId: recording.id,
       writerId: `${SERVER_WRITER}${crypto.randomUUID()}`,
       seq: 0,
       records: [{ t: now, stream: 'server', data: event }],
