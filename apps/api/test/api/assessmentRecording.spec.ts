@@ -5,7 +5,7 @@ import { recordingBatchTable, recordingTable } from '@coderscreen/db/recording.d
 import { RECORDINGS_ROOT, type RecordingIndex, replayStream } from '@coderscreen/recording';
 import { editorTextsKind } from '@coderscreen/recording/editor-texts';
 import { and, eq } from 'drizzle-orm';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { finalizeRecording } from '@/recording/finalize';
 import { RecordingObjects } from '@/recording/objects';
 import { sweepRecordings } from '@/recording/sweep';
@@ -15,6 +15,14 @@ import { addQuestion, addTestCases, createAssessment, createSubmission } from '.
 import { apiClient, createOrg, db, minutesAgo, runCron, stubCodeRunner } from './helpers';
 
 type Data = RecordBatchSchema['records'][number];
+
+// Each attempt goes through grading and a Workflow, which takes CI a while.
+vi.setConfig({ testTimeout: 20_000 });
+
+// Saved code gets graded when an attempt ends.
+beforeEach(() => {
+  stubCodeRunner();
+});
 
 const emptyBatch = (recordingId: Id<'recording'>, writerId: string) => ({
   recordingId,
@@ -150,7 +158,6 @@ async function startAttempt({ agreedToRecording = true } = {}) {
 
 describe('recording an assessment', () => {
   it('rebuilds how the answer was written, with pastes, tab switches and test runs', async () => {
-    stubCodeRunner();
     const a = await startAttempt();
     const tab = a.openTab();
     await tab.send([
@@ -273,7 +280,6 @@ describe('recording an assessment', () => {
   });
 
   it('stops accepting batches once an attempt has stored too many', async () => {
-    stubCodeRunner();
     const a = await startAttempt();
     const { id } = await a.recording();
     await db()
