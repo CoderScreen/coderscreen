@@ -28,7 +28,12 @@ function run(language: AssessmentLanguage, command: string, file: string, code: 
     path,
     preprocessCandidateCode(code, language) + harness.buildHarness(signature, MARKER)
   );
-  const result = spawnSync(command, [path], { input: '[1, 2]', encoding: 'utf8' });
+  const result = spawnSync(command, [path], {
+    input: '[1, 2]',
+    encoding: 'utf8',
+    // CI forces colors, which the sandbox doesn't.
+    env: { ...process.env, FORCE_COLOR: undefined },
+  });
   return { status: result.status, ...splitHarnessOutput(result.stdout, MARKER) };
 }
 
